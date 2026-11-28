@@ -368,7 +368,7 @@ function renderReportApuracao(d) {
 
   const irrfBox = d.totals.irrfVendasAno > 0 ? `
     <div class="glass-card rounded-2xl p-3.5 space-y-2 border border-amber-500/30">
-      <h3 class="text-xs font-bold text-amber-300">IRRF "dedo-duro" em vendas (${d.year})</h3>
+      <h3 class="text-xs font-bold text-amber-300">IRRF Ret. Fonte em vendas (${d.year})</h3>
       <dl class="rounded-xl bg-slate-950/80 border border-slate-800/80 px-3 divide-y divide-slate-800/70">
         <div class="flex items-baseline justify-between gap-2 py-2 text-[11px]"><dt class="text-slate-400">Retido na fonte no ano</dt><dd class="font-mono text-amber-300 font-bold whitespace-nowrap">${reportBRL(d.totals.irrfVendasAno)}</dd></div>
         <div class="flex items-baseline justify-between gap-2 py-2 text-[11px]"><dt class="text-slate-400">Abatido do DARF no ano</dt><dd class="font-mono text-emerald-400 font-bold whitespace-nowrap">${reportBRL(d.totals.irrfCompensadoAno)}</dd></div>
@@ -389,7 +389,7 @@ function renderReportApuracao(d) {
     </div>
     ${monthsHtml}
     <p class="text-[10px] leading-relaxed text-slate-500">
-      Cálculo auxiliar para swing trade (15% em Operações Comuns com isenção para vendas de ações até R$ 20.000/mês; 20% em FIIs/FIAGRO sem isenção). Quando informado nas notas ou lançamentos manuais, o IRRF ("dedo-duro") retido nas vendas é abatido automaticamente do DARF dentro do mesmo ano-calendário (eventual saldo não compensado ao fim do ano pode ser informado em Imposto Pago/Retido no IRPF). Não separa Day Trade; confirme antes de emitir o DARF (código 6015).
+      Cálculo auxiliar para swing trade (15% em Operações Comuns com isenção para vendas de ações até R$ 20.000/mês; 20% em FIIs/FIAGRO sem isenção). Quando informado nas notas ou lançamentos manuais, o IRRF retido na fonte nas vendas é abatido automaticamente do DARF dentro do mesmo ano-calendário (eventual saldo não compensado ao fim do ano pode ser informado em Imposto Pago/Retido no IRPF). Não separa Day Trade; confirme antes de emitir o DARF (código 6015).
     </p>`;
 }
 
@@ -418,7 +418,7 @@ function renderReportOperations(d) {
           <div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]"><dt class="text-slate-400">Compras</dt><dd class="font-mono text-slate-200">${reportBRL(x.compras)}</dd></div>
           <div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]"><dt class="text-slate-400">Vendas líquidas</dt><dd class="font-mono text-slate-200">${reportBRL(x.vendas)}</dd></div>
           <div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]"><dt class="text-slate-400">Taxas</dt><dd class="font-mono text-slate-200">${reportBRL(x.taxas)}</dd></div>
-          ${(x.irrf || 0) > 0 ? `<div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]"><dt class="text-slate-400">IRRF (dedo-duro)</dt><dd class="font-mono text-amber-300">${reportBRL(x.irrf)}</dd></div>` : ''}
+          ${(x.irrf || 0) > 0 ? `<div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]"><dt class="text-slate-400">IRRF Ret. Fonte</dt><dd class="font-mono text-amber-300">${reportBRL(x.irrf)}</dd></div>` : ''}
           <div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]"><dt class="text-slate-400">Resultado em vendas</dt><dd class="font-mono font-bold ${x.resultado >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${reportSignedBRL(x.resultado)}</dd></div>
         </dl>
       </article>`).join('') : reportEmpty('Nenhuma operação registrada no ano selecionado.')}`;
@@ -517,7 +517,7 @@ export function exportReportsExcel() {
   ];
 
   const operations = [
-    ['Data', 'Tipo', 'Ativo', 'Categoria', 'Corretora', 'Quantidade', 'Valor bruto', 'Taxas', 'IRRF (dedo-duro)', 'Resultado estimado da venda'],
+    ['Data', 'Tipo', 'Ativo', 'Categoria', 'Corretora', 'Quantidade', 'Valor bruto', 'Taxas', 'IRRF Ret. Fonte', 'Resultado estimado da venda'],
     ...d.operations.map(x => [
       x.data, x.tipo, x.ticker, x.categoria, x.corretora || '',
       x.quantidade, x.valor, x.taxas, x.irrf || 0, x.resultado === null ? '' : x.resultado
