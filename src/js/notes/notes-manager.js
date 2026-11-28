@@ -529,20 +529,13 @@ export function renderSavedNotesHistory() {
       </div>`;
   } else {
     listEl.innerHTML = notes.map(n => `
-      <div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="min-w-0 flex-1 space-y-1">
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span class="font-mono font-bold text-emerald-400">Nr. ${escapeSavedNoteText(n.numero_controle)}</span>
-              <span class="text-slate-400 font-mono">${escapeSavedNoteText(n.data_pregao)}</span>
-            </div>
-            <p class="text-[11px] text-slate-500 truncate">${escapeSavedNoteText(n.corretora_nome || 'Corretora não informada')} · ${escapeSavedNoteText(n.nome_arquivo || 'Arquivo salvo no banco')}</p>
+      <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs space-y-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0 flex-1 space-y-0.5">
+            <span class="block font-mono text-xs font-bold text-emerald-400 truncate">Nr. ${escapeSavedNoteText(n.numero_controle)}</span>
+            <span class="block text-[11px] text-slate-400 font-mono">${escapeSavedNoteText(n.data_pregao)}</span>
           </div>
-          <div class="flex items-center gap-3">
-            <div class="text-right">
-              <span class="text-[11px] text-slate-400 block">Líquido da Nota</span>
-              <strong class="font-mono text-white">${formatMoney(n.valor_liquido_nota)}</strong>
-            </div>
+          <div class="flex items-center gap-1.5 shrink-0">
             <button type="button" data-click="viewSavedNote" data-arg="${Number(n.id)}"
               class="p-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 transition" title="Ver nota" aria-label="Ver nota ${escapeSavedNoteText(n.numero_controle)}">
               <i data-lucide="eye" class="w-4 h-4"></i>
@@ -551,6 +544,16 @@ export function renderSavedNotesHistory() {
               class="p-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 transition" title="Excluir Nota e suas Operações" aria-label="Excluir nota ${escapeSavedNoteText(n.numero_controle)}">
               <i data-lucide="trash-2" class="w-4 h-4"></i>
             </button>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-3 pt-1 border-t border-slate-800/80">
+          <div class="min-w-0 flex-1 space-y-0.5">
+            <p class="text-[11px] font-semibold text-slate-300 truncate">${escapeSavedNoteText(n.corretora_nome || 'Corretora não informada')}</p>
+            <p class="text-[10px] text-slate-500 truncate">${escapeSavedNoteText(n.nome_arquivo || 'Arquivo salvo no banco')}</p>
+          </div>
+          <div class="text-right shrink-0">
+            <span class="block text-[10px] text-slate-400 whitespace-nowrap">Líquido da nota</span>
+            <strong class="block font-mono text-sm font-bold text-white whitespace-nowrap">${formatMoney(n.valor_liquido_nota)}</strong>
           </div>
         </div>
         <details class="group border-t border-slate-800/80 pt-2">
