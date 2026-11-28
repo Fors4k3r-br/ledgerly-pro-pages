@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.39',
-  build: 63,
+  version: '1.4.40',
+  build: 64,
   entries: [
+    {
+      version: '1.4.40',
+      date: '2026-11-28',
+      notes: [
+        'Proventos: removidas menções técnicas ao arquivo interno nas mensagens da interface e padronizado o cabeçalho dos cards do calendário em duas linhas (evitando quebra do selo "A confirmar" em Dividendos e separação do "R$" no valor por cota).',
+        'Notas salvas: reorganizado o card do histórico em duas faixas para evitar sobreposição entre número de controle, valor líquido e nome da corretora em telas estreitas.'
+      ]
+    },
     {
       version: '1.4.39',
       date: '2026-11-28',
