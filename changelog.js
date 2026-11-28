@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.45',
-  build: 69,
+  version: '1.4.46',
+  build: 70,
   entries: [
+    {
+      version: '1.4.46',
+      date: '2026-11-28',
+      notes: [
+        'Leitor de notas (SINACOR): corrigida a expressão regular de extração do IRRF ("dedo-duro") em note-parser.js (usando literais RegExp), eliminando a divergência na conferência de notas de venda com retenção de IRRF na fonte.'
+      ]
+    },
     {
       version: '1.4.45',
       date: '2026-11-28',
