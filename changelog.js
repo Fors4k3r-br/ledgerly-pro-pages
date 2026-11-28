@@ -3,9 +3,18 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.46',
-  build: 70,
+  version: '1.4.47',
+  build: 71,
   entries: [
+    {
+      version: '1.4.47',
+      date: '2026-11-28',
+      notes: [
+        'Painel de desempenho e saúde da carteira (nova tela no menu e atalho na Carteira): retorno real consolidado (ganho em aberto + vendas realizadas + proventos líquidos), Yield on Cost (12m e total), impacto percentual das taxas operacionais, ranking de maiores contribuidores positivos/negativos, gráfico diário de patrimônio (daily.db) e barras mensais de proventos.',
+        'Diagnóstico de saúde da carteira: índice transparente (0–100), análise de concentração (maior ativo, Top 3 e setores com barras clicáveis), percentual de ativos classificados, idade das cotações, status de integridade do SQLite e alertas acionáveis em 1 toque.',
+        'Padronização de rótulos: substituído "IRRF Dedo-duro (R$)" por "IRRF Ret. Fonte (R$)" na conferência de notas, inserção manual, detalhes de notas salvas, relatórios e exportação Excel.'
+      ]
+    },
     {
       version: '1.4.46',
       date: '2026-11-28',

@@ -31,6 +31,8 @@ const CORE_SHELL = [
   "./src/js/portfolio/positions.js",
   "./src/js/portfolio/asset-evolution.js",
   "./src/js/portfolio/asset-evolution-view.js",
+  "./src/js/portfolio/health.js",
+  "./src/js/portfolio/health-view.js",
   "./src/js/portfolio/brapi.js",
   "./src/js/portfolio/position-import.js",
   "./src/js/portfolio/audit.js",

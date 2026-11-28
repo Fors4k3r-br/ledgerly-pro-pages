@@ -277,6 +277,7 @@
       <button type="button" data-menu-tab="adicionar" data-click="navigateFromMenu" data-arg="adicionar" class="side-menu-item"><i data-lucide="plus-circle"></i><span>Adicionar ativos</span></button>
       <button type="button" data-menu-tab="relatorios" data-click="navigateFromMenu" data-arg="relatorios" class="side-menu-item"><i data-lucide="file-bar-chart"></i><span>Relatórios</span></button>
       <button type="button" data-menu-tab="proventos" data-click="navigateFromMenu" data-arg="proventos" class="side-menu-item"><i data-lucide="coins"></i><span>Proventos</span></button>
+      <button type="button" data-menu-tab="desempenho" data-click="navigateFromMenu" data-arg="desempenho" class="side-menu-item"><i data-lucide="activity"></i><span>Desempenho e Saúde</span></button>
       <button type="button" data-menu-tab="conferencia" data-click="navigateFromMenu" data-arg="conferencia" class="side-menu-item"><i data-lucide="clipboard-check"></i><span>Conferência</span></button>
       <div class="my-3 border-t border-slate-800"></div>
       <button type="button" data-menu-tab="config" data-click="navigateFromMenu" data-arg="config" class="side-menu-item"><i data-lucide="settings"></i><span>Configurações</span></button>
@@ -344,6 +345,17 @@
         <i data-lucide="refresh-cw" id="iconSyncBrapiCarteira" class="w-4 h-4 text-indigo-300 shrink-0"></i>
       </button>
 
+      <button type="button" data-click="switchTab" data-arg="desempenho" class="w-full text-left flex items-center justify-between gap-3 glass-card rounded-2xl px-4 py-3 transition hover:border-indigo-500/40">
+        <span class="flex items-center gap-2.5 min-w-0">
+          <i data-lucide="activity" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+          <span class="min-w-0">
+            <span class="block text-xs font-semibold text-slate-200 truncate">Painel de desempenho e saúde</span>
+            <span class="block text-[11px] text-slate-500 truncate">Retorno real, concentração setorial, taxas e alertas</span>
+          </span>
+        </span>
+        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
+      </button>
+
       <div class="flex justify-end">
         <button type="button" data-click="switchTab" data-arg="posicoes" class="flex items-center gap-1 text-sm font-semibold text-emerald-400 hover:text-emerald-300 transition">Ver mais<i data-lucide="chevron-right" class="w-4 h-4"></i></button>
       </div>
@@ -379,6 +391,29 @@
         <p class="text-xs font-bold text-amber-300">Importante — conferência fiscal</p>
         <p class="text-[11px] leading-relaxed text-slate-400">Relatório auxiliar baseado nos lançamentos cadastrados. Não substitui a declaração oficial nem determina imposto devido. Confira classificação, CNPJ, eventos societários, informes das corretoras e regras da Receita Federal antes de declarar.</p>
       </div>
+    </section>
+
+    <!-- ===============================================================
+         ABA: PAINEL DE DESEMPENHO E SAÚDE DA CARTEIRA
+    ================================================================ -->
+    <section id="tab-desempenho" class="space-y-4 hidden">
+      <div class="space-y-1">
+        <h1 class="text-xl font-extrabold text-white">Desempenho e Saúde</h1>
+        <p class="text-xs text-slate-400">Retorno consolidado real, evolução diária, concentração e diagnóstico da carteira.</p>
+      </div>
+
+      <div class="glass-card rounded-2xl p-1.5 grid grid-cols-2 gap-1.5" role="group" aria-label="Visão do painel">
+        <button type="button" id="healthTab-desempenho" data-click="setHealthSubTab" data-arg="desempenho" class="py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 bg-emerald-500 text-slate-950 shadow-md">
+          <i data-lucide="trending-up" class="w-4 h-4"></i>
+          <span>Desempenho</span>
+        </button>
+        <button type="button" id="healthTab-saude" data-click="setHealthSubTab" data-arg="saude" class="py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 text-slate-300 hover:bg-slate-800/70">
+          <i data-lucide="shield-check" class="w-4 h-4"></i>
+          <span>Saúde</span>
+        </button>
+      </div>
+
+      <div id="healthPanelContent" class="space-y-4" aria-live="polite"></div>
     </section>
 
     <!-- ===============================================================
@@ -972,7 +1007,7 @@
               </div>
 
               <div>
-                <label for="manIrrf" class="block text-xs font-medium text-amber-300 mb-1">IRRF Dedo-duro (R$)</label>
+                <label for="manIrrf" class="block text-xs font-medium text-amber-300 mb-1">IRRF Ret. Fonte (R$)</label>
                 <div class="flex gap-1.5">
                   <input
                     type="number"
@@ -984,7 +1019,7 @@
                   />
                   <button
                     type="button"
-                    data-click="openCalculator" data-target="manIrrf" data-label="IRRF Dedo-duro (R$)"
+                    data-click="openCalculator" data-target="manIrrf" data-label="IRRF Ret. Fonte (R$)"
                     class="px-3 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 transition flex items-center justify-center"
                   >
                     <i data-lucide="calculator" class="w-4 h-4"></i>
