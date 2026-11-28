@@ -3,9 +3,297 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.5',
-  build: 29,
+  version: '1.4.41',
+  build: 65,
   entries: [
+    {
+      version: '1.4.41',
+      date: '2026-11-28',
+      notes: [
+        'Importação de notas (PDF): adicionada barra de progresso em tempo real exibindo o arquivo atual, contagem/percentual e resumo parcial durante a leitura em lote, além de estado "Salvando…" no botão de gravação no SQLite.',
+        'Calendário de proventos: padronizado em duas linhas o cabeçalho dos cards de proventos ocultados ("Sem direito"), evitando quebra irregular em Dividendos.'
+      ]
+    },
+    {
+      version: '1.4.40',
+      date: '2026-11-28',
+      notes: [
+        'Proventos: removidas menções técnicas ao arquivo interno nas mensagens da interface e padronizado o cabeçalho dos cards do calendário em duas linhas (evitando quebra do selo "A confirmar" em Dividendos e separação do "R$" no valor por cota).',
+        'Notas salvas: reorganizado o card do histórico em duas faixas para evitar sobreposição entre número de controle, valor líquido e nome da corretora em telas estreitas.'
+      ]
+    },
+    {
+      version: '1.4.39',
+      date: '2026-11-28',
+      notes: [
+        'Calendário de proventos: linguagem simplificada com rótulo "Data limite (data-com)", destaque quando apenas parte das cotas tinha direito na data limite e bloco recolhível "Ver quais" para inspecionar os proventos ocultados com a data limite e a data da compra.'
+      ]
+    },
+    {
+      version: '1.4.38',
+      date: '2026-11-28',
+      notes: [
+        'Calendário de proventos: nova sub-aba em Proventos integrada ao dividendos.json, cruzando anúncios com a custódia exata na data-com, cálculo automático de bruto, IR de JCP (15%) e líquido estimado.',
+        'Confirmação em 1 toque: pagamentos vencidos e previstos podem ser pré-preenchidos direto no formulário de proventos com detecção automática de itens já lançados e suporte a datas de pagamento "A definir".'
+      ]
+    },
+    {
+      version: '1.4.37',
+      date: '2026-11-27',
+      notes: [
+        'Conferência da carteira: reorganizado o card de "Valor atualizado" em linhas alinhadas à direita para evitar corte de valores em telas estreitas.'
+      ]
+    },
+    {
+      version: '1.4.36',
+      date: '2026-11-27',
+      notes: [
+        'Conferência da carteira: sub-aba renomeada para "Comparar saldo B3", removida a redundância do botão "Conferir" quando a quantidade já bate automaticamente e adicionada comparação somente leitura do valor atualizado (app × preço de fechamento da B3).'
+      ]
+    },
+    {
+      version: '1.4.35',
+      date: '2026-11-27',
+      notes: [
+        'Conferência da carteira: nova tela no menu com auditoria automática do SQLite (saldo descoberto, divergência em notas, duplicidades, integridade física e pendências de organização).',
+        'Batimento de custódia: comparação linha a linha por corretora com checklist local e importação offline de arquivos de posição (.xlsx e .csv da B3 ou corretoras) com detecção automática de colunas.'
+      ]
+    },
+    {
+      version: '1.4.34',
+      date: '2026-11-27',
+      notes: [
+        'Interface mobile: corrigido o fundo e o contorno presos nos botões das barras de navegação e do topo ao restringir :hover a ponteiros com mouse, remover o backdrop-filter das barras fixas e evitar foco programático em interações por toque.'
+      ]
+    },
+    {
+      version: '1.4.33',
+      date: '2026-11-27',
+      notes: [
+        'Segurança (CSP): removido unsafe-inline da diretiva script-src; o inicializador síncrono de tema foi extraído para src/js/core/theme-init.js sem causar flash visual.',
+        'Modularização pura: todos os 178 handlers inline do HTML e dos templates JS foram migrados para delegação de eventos em src/js/ui/actions.js, zerando as 75 funções restantes em globalThis e corrigindo o clique na legenda do gráfico da carteira.'
+      ]
+    },
+    {
+      version: '1.4.32',
+      date: '2026-11-27',
+      notes: [
+        'Arquitetura: eliminados todos os ciclos de importação entre módulos JavaScript com a criação dos módulos core/events.js, core/utils.js, core/refresh.js e core/backup-restore.js.',
+        'PWA: novos módulos adicionados ao precache offline do service-worker.js com atualização do cache para o build 56.'
+      ]
+    },
+    {
+      version: '1.4.31',
+      date: '2026-11-27',
+      notes: [
+        'Modularização: concluída a migração para ES Modules (import/export explícitos) em todos os módulos internos, removendo as 202 variáveis e funções desnecessárias do escopo global.',
+        'Compatibilidade: mantidas em globalThis apenas as 75 funções chamadas diretamente por eventos inline no HTML e templates.'
+      ]
+    },
+    {
+      version: '1.4.30',
+      date: '2026-11-27',
+      notes: [
+        'Modularização: concluída a remoção da ponte global nos módulos folha (sectors, pdf-reader, note-parser, encryption e excel-export), agora consumidos via import/export explícitos.',
+        'Visual e automação: reintegradas as classes Tailwind faltantes em assets/tailwind.css e aplicado controle de concorrência com alinhamento seguro de branch no workflow de dividendos.'
+      ]
+    },
+    {
+      version: '1.4.29',
+      date: '2026-11-27',
+      notes: [
+        'Modularização: positions.js agora importa calculateConsolidatedPositions diretamente de calculations.js, removendo essa dependência global sem alterar a lógica dos cálculos.'
+      ]
+    },
+    {
+      version: '1.4.28',
+      date: '2026-11-27',
+      notes: [
+        'Calculadora: substituído o uso de Function() por um avaliador matemático próprio, compatível com a política de segurança (CSP), corrigindo a execução do botão = sem liberar unsafe-eval.'
+      ]
+    },
+    {
+      version: '1.4.27',
+      date: '2026-11-26',
+      notes: [
+        'Calculadora: modal reposicionado para ficar acima da barra de navegação; em telas menores, o conteúdo passa a rolar internamente para manter os botões Cancelar e Salvar acessíveis.',
+      ]
+    },
+    {
+      version: '1.4.26',
+      date: '2026-11-26',
+      notes: [
+        'Estrutura: scripts próprios do aplicativo convertidos para ES Modules, com ponto único de entrada e dependências carregadas em ordem controlada.',
+        'Compatibilidade: APIs compartilhadas preservadas para os eventos do HTML e integração entre módulos; inicializador síncrono do tema mantido para evitar flash visual.',
+        'PWA: novo ponto de entrada incluído no precache para garantir o carregamento offline dos módulos.'
+      ]
+    },
+    {
+      version: '1.4.25',
+      date: '2026-11-26',
+      notes: [
+        'Sincronização: corrigido o fechamento prematuro do banco em applyRemoteDb e adicionada proteção para preservar a conexão do Drive e impedir upload vazio caso o navegador limpe o IndexedDB.',
+        'Conflitos: snapshots diários e atualizações automáticas de cotações não sobrescrevem mais edições feitas em outro aparelho; backups de conflito agora mantêm até 5 versões.',
+        'Armazenamento e PWA: adicionado tratamento de abort/cota no IndexedDB, alinhamento atômico entre HTML e scripts no Service Worker e inclusão das classes Tailwind faltantes.'
+      ]
+    },
+    {
+      version: '1.4.24',
+      date: '2026-11-26',
+      notes: [
+        'Estrutura: todos os scripts restantes do index.html foram separados em módulos por responsabilidade em src/js/ (core, ui, portfolio, notes, reports, dividends, security, sync e pwa), mantendo inline no HTML apenas o script de tema.',
+        'PWA: todos os novos módulos foram incluídos no precache offline do service-worker.js com atualização do cache para o build 48.'
+      ]
+    },
+    {
+      version: '1.4.23',
+      date: '2026-11-26',
+      notes: [
+        'Relatórios: utilitários de geração de planilhas Excel foram extraídos para src/js/reports/excel-export.js. A montagem dos dados financeiros e o download permanecem no index.html.'
+      ]
+    },
+    {
+      version: '1.4.22',
+      date: '2026-11-25',
+      notes: [
+        'Sincronização: corrigido o fluxo de compactação gzip dos backups para consumir os dados durante a escrita, evitando bloqueio ao enviar ou receber dados.',
+        'Compatibilidade: mantidos os formatos criptografados LGY0 e LGY1 e os parâmetros existentes de derivação de chave e AES-GCM.'
+      ]
+    },
+    {
+      version: '1.4.21',
+      date: '2026-11-25',
+      notes: [
+        'Estrutura: primitivas de derivação de chave, hash SHA-256, compactação e criptografia AES-GCM separadas em src/js/security/encryption.js, preservando o formato dos backups existentes.',
+        'PWA: o módulo de criptografia foi incluído no carregamento e no cache offline; a interface e a orquestração do Google Drive permanecem no código principal.'
+      ]
+    },
+    {
+      version: '1.4.20',
+      date: '2026-11-25',
+      notes: [
+        'Estrutura: interpretação financeira de notas de corretagem SINACOR separada em src/js/notes/note-parser.js, mantendo extração, conferência, identificação da corretora e rateio das taxas.',
+        'PWA: o novo módulo de interpretação foi incluído no carregamento e no cache offline.'
+      ]
+    },
+    {
+      version: '1.4.19',
+      date: '2026-11-25',
+      notes: [
+        'Estrutura: leitura de texto e renderização das páginas de PDFs separadas em src/js/notes/pdf-reader.js, mantendo a interpretação financeira das notas no módulo principal.',
+        'PWA: o novo leitor de PDFs foi incluído no carregamento e no cache offline.'
+      ]
+    },
+    {
+      version: '1.4.18',
+      date: '2026-11-25',
+      notes: [
+        'Estrutura: isolados em src/js/portfolio/calculations.js os cálculos consolidados de custódia, preço médio, custo da posição, resultado realizado, rentabilidade e proventos por ativo.',
+        'Manutenção: a consulta SQLite permanece na camada principal; o novo módulo recebe os dados consultados e devolve os resultados, preservando a lógica existente.'
+      ]
+    },
+    {
+      version: '1.4.17',
+      date: '2026-11-25',
+      notes: [
+        'Sincronização: ao abrir o aplicativo, a reconciliação com o Google Drive agora termina antes da captura patrimonial diária e da atualização automática das cotações, evitando que alterações locais de inicialização prevaleçam sobre a versão mais recente da nuvem.',
+        'Histórico patrimonial: a fotografia diária não é regravada quando investimento, valor de mercado e proventos recebidos permanecem iguais, evitando alterações e uploads desnecessários.'
+      ]
+    },
+    {
+      version: '1.4.16',
+      date: '2026-11-24',
+      notes: [
+        'Estrutura: os arquivos da classificação setorial agora ficam juntos em src/js/portfolio: sectors-data.js contém a base da B3 e sectors.js contém as funções de classificação.',
+        'PWA: corrigidos os caminhos no HTML, no Service Worker e no gerador da base setorial; removida a referência ao antigo setores.js da raiz.'
+      ]
+    },
+    {
+      version: '1.4.15',
+      date: '2026-11-24',
+      notes: [
+        'Estrutura: iniciada a modularização JavaScript. A classificação setorial foi separada em um módulo ES, preservando as regras manuais, o cadastro da B3 e as classificações automáticas.',
+        'PWA: o novo módulo setorial foi incluído no cache inicial para manter o funcionamento também sem conexão.'
+      ]
+    },
+    {
+      version: '1.4.14',
+      date: '2026-11-24',
+      notes: [
+        'Backup na nuvem: o Ledgerly mantém somente um arquivo de sincronização no Google Drive; após uma sincronização ou restauração bem-sucedida, cópias duplicadas são removidas.',
+        'Restauração: agora é possível escolher entre um arquivo local .lgp e o Google Drive. A restauração da nuvem exige a senha de criptografia e valida o conjunto dos dois bancos antes de substituir os dados locais.',
+        'Limpeza: é possível apagar somente os dados deste aparelho, preservando o backup da nuvem, ou apagar os dados locais e também todos os backups Ledgerly do Google Drive. A sincronização é desconectada para evitar recriação automática do backup excluído.'
+      ]
+    },
+    {
+      version: '1.4.13',
+      date: '2026-11-24',
+      notes: [
+        'Backup: o conjunto completo dos bancos agora usa a extensão .lgp, identificando o pacote Ledgerly e evitando confusão com um arquivo SQLite individual; a restauração de pacotes antigos .db continua aceita.',
+        'Banco de dados: adicionada exportação individual de central.db e daily.db para consulta em programas SQLite. A cópia individual do central.db não inclui configurações de segurança ou credenciais.',
+        'Primeiro acesso: a tela de boas-vindas agora oferece Restaurar banco de dados em destaque, antes das opções para criar uma carteira e configurar PIN ou sincronização.'
+      ]
+    },
+    {
+      version: '1.4.12',
+      date: '2026-11-24',
+      notes: [
+        'Banco de dados: separação concluída em central.db (carteira) e daily.db (histórico patrimonial), ambos iniciados vazios; dados e configurações anteriores não foram migrados nem guardados localmente, conforme a opção escolhida.',
+        'Sincronização: os dois bancos agora são enviados e restaurados juntos, com manifesto, versões de schema e hashes de integridade; a cópia antiga do Google Drive permanece separada e não é sobrescrita.',
+        'Backup e restauração: o arquivo local agora contém o conjunto completo dos dois bancos SQLite.'
+      ]
+    },
+    {
+      version: '1.4.11',
+      date: '2026-11-24',
+      notes: [
+        'Banco de dados: preparada a migração segura para o novo schema SQLite, com cadastro central de ativos, integridade referencial e preservação dos dados anteriores.',
+        'Patrimônio: criada a estrutura de histórico diário consolidado e detalhado por ativo, com backup pré-migração e validação antes da substituição do banco.'
+      ]
+    },
+    {
+      version: '1.4.10',
+      date: '2026-11-22',
+      notes: [
+        'Navegação: a barra inferior agora acompanha automaticamente as cores dos temas Padrão, Escuro e Claro.',
+        'Navegação: o Bottom Sheet, seu cabeçalho, botão de fechar e itens do menu também se adaptam ao tema selecionado, mantendo o destaque verde da seção ativa.'
+      ]
+    },
+    {
+      version: '1.4.9',
+      date: '2026-11-22',
+      notes: [
+        'Navegação mobile: corrigido o posicionamento do Bottom Sheet para ocupar toda a largura e ficar ancorado na parte inferior.',
+        'Navegação mobile: o painel e o backdrop ficam realmente invisíveis e sem interação quando o menu está fechado.',
+        'Layout: reservado espaço adicional no final do conteúdo rolável para a barra inferior e a área segura do dispositivo.'
+      ]
+    },
+    {
+      version: '1.4.8',
+      date: '2026-11-22',
+      notes: [
+        'Navegação mobile: removido o botão de menu do cabeçalho e adicionada uma barra inferior fixa com cinco ícones, sem legendas.',
+        'Navegação mobile: o menu completo agora abre em um painel deslizante de baixo para cima, com fundo de fechamento, alça, botão fechar e destaque da seção ativa.',
+        'Layout: adicionada margem inferior ao conteúdo para evitar que a barra fixa cubra os controles e o final das telas.',
+        'Estrutura: padronizado o caminho do CSS de entrada em src/input.css e removidos arquivos residuais.'
+      ]
+    },
+    {
+      version: '1.4.7',
+      date: '2026-11-21',
+      notes: [
+        'Relatório IRPF: incluído o preço médio de aquisição por ativo nas posições de 31/12 do ano anterior e do ano selecionado, na tela, no PDF e na planilha Excel. O custo total permanece como valor patrimonial de referência.',
+        'Sincronização: o LED laranja agora pulsa somente durante uma sincronização efetiva. Quando há apenas alterações pendentes, o LED permanece laranja e estático.'
+      ]
+    },
+    {
+      version: '1.4.6',
+      date: '2026-11-21',
+      notes: [
+        'Cabeçalho: o status textual foi substituído por um indicador LED discreto. Verde indica sincronização concluída, laranja indica processo ou alterações pendentes, vermelho indica erro ou conflito e cinza indica modo offline ou Google Drive desconectado.',
+        'Ao tocar no LED, um painel mostra conexão com a internet, estado do Google Drive, situação dos dados, horário da última sincronização concluída e acesso para configurar ou tentar sincronizar novamente.'
+      ]
+    },
     {
       version: '1.4.5',
       date: '2026-11-19',
