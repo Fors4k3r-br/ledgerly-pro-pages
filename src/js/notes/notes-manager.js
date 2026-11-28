@@ -376,7 +376,7 @@ export function renderStagingScreen() {
               </div>
 
               <div>
-                <label class="block text-[11px] text-amber-300 mb-1">IRRF Dedo-duro (R$)</label>
+                <label class="block text-[11px] text-amber-300 mb-1">IRRF Ret. Fonte (R$)</label>
                 <div class="flex gap-1">
                   <input
                     type="number"
@@ -389,7 +389,7 @@ export function renderStagingScreen() {
                   />
                   <button
                     type="button"
-                    data-click="openCalculator" data-target="stg-irrf-${nIdx}-${opIdx}" data-label="IRRF Dedo-duro (${escapeSavedNoteText(op.ticker)})"
+                    data-click="openCalculator" data-target="stg-irrf-${nIdx}-${opIdx}" data-label="IRRF Ret. Fonte (${escapeSavedNoteText(op.ticker)})"
                     class="px-2 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
                   >
                     <i data-lucide="calculator" class="w-3.5 h-3.5"></i>
@@ -703,7 +703,7 @@ export function renderSavedNotesHistory() {
             <div><span class="block text-[11px] text-slate-500">Taxa CBLC</span><strong class="text-slate-200 font-mono">${formatMoney(n.taxa_cblc)}</strong></div>
             <div><span class="block text-[11px] text-slate-500">Taxa Bovespa</span><strong class="text-slate-200 font-mono">${formatMoney(n.taxa_bovespa)}</strong></div>
             <div><span class="block text-[11px] text-slate-500">Corretagem</span><strong class="text-slate-200 font-mono">${formatMoney(n.taxa_corretagem)}</strong></div>
-            <div><span class="block text-[11px] text-slate-500">IRRF (dedo-duro)</span><strong class="${(Number(n.irrf) || 0) > 0 ? 'text-amber-300' : 'text-slate-200'} font-mono">${formatMoney(n.irrf || 0)}</strong></div>
+            <div><span class="block text-[11px] text-slate-500">IRRF Ret. Fonte</span><strong class="${(Number(n.irrf) || 0) > 0 ? 'text-amber-300' : 'text-slate-200'} font-mono">${formatMoney(n.irrf || 0)}</strong></div>
           </div>
         </details>
       </div>
