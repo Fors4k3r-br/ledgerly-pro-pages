@@ -19,6 +19,47 @@ export function setTodayDateOnManualForm() {
 // =========================================================================
 // 4. IMPORTAÇÃO DE NOTAS DE CORRETAGEM (PDF SINACOR + ANTI-DUPLICIDADE)
 // =========================================================================
+let isImportingPdfs = false;
+let isCommittingNotes = false;
+
+function nextPaintFrame() {
+  return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
+
+function setPdfImportUiBusy(busy) {
+  const btnFiles = document.getElementById('btnImportPdfFiles');
+  const btnDir = document.getElementById('btnImportPdfDir');
+  if (btnFiles) btnFiles.disabled = busy;
+  if (btnDir) btnDir.disabled = busy;
+}
+
+function updatePdfImportProgress({ visible, current = 0, total = 0, fileName = '', okCount = 0, dupCount = 0, errCount = 0, title = '' }) {
+  const box = document.getElementById('pdfImportProgress');
+  if (!box) return;
+  box.classList.toggle('hidden', !visible);
+  if (!visible) return;
+
+  const titleEl = document.getElementById('pdfImportProgressTitle');
+  const countEl = document.getElementById('pdfImportProgressCount');
+  const barEl = document.getElementById('pdfImportProgressBar');
+  const fileEl = document.getElementById('pdfImportProgressFile');
+  const statsEl = document.getElementById('pdfImportProgressStats');
+
+  const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
+  if (titleEl) titleEl.textContent = title || (total === 1 ? 'Lendo nota de corretagem…' : 'Lendo notas de corretagem…');
+  if (countEl) countEl.textContent = total > 0 ? `${current} / ${total} (${pct}%)` : '';
+  if (barEl) barEl.style.width = `${pct}%`;
+  if (fileEl) fileEl.textContent = fileName || '';
+
+  if (statsEl) {
+    const parts = [];
+    if (okCount > 0) parts.push(`${okCount} nova${okCount === 1 ? '' : 's'}`);
+    if (dupCount > 0) parts.push(`${dupCount} duplicada${dupCount === 1 ? '' : 's'}`);
+    if (errCount > 0) parts.push(`${errCount} erro${errCount === 1 ? '' : 's'}`);
+    statsEl.textContent = parts.join(' · ');
+  }
+}
+
 export async function handlePdfSelection(event, mode) {
   const files = Array.from(event.target.files || []).filter(f => f.name.toLowerCase().endsWith('.pdf'));
   event.target.value = ''; // limpa o seletor para permitir reimportação
@@ -27,51 +68,99 @@ export async function handlePdfSelection(event, mode) {
     showToast('Nenhum arquivo PDF encontrado na seleção.', 'error');
     return;
   }
+  if (isImportingPdfs) {
+    showToast('Aguarde a leitura das notas atuais terminar.', 'info');
+    return;
+  }
 
+  isImportingPdfs = true;
+  setPdfImportUiBusy(true);
   const skippedDuplicates = [];
   const newlyParsedNotes = [];
+  let errorCount = 0;
 
-  for (const file of files) {
-    try {
-      const arrayBuffer = await file.arrayBuffer();
-      const base64Pdf = arrayBufferToBase64(arrayBuffer);
-      const extractedText = await extractTextFromPDFBuffer(arrayBuffer);
-      const parsedNote = parseSinacorNote(extractedText, file.name, base64Pdf);
+  try {
+    updatePdfImportProgress({
+      visible: true,
+      current: 0,
+      total: files.length,
+      fileName: files[0].name,
+      okCount: 0,
+      dupCount: 0,
+      errCount: 0
+    });
+    if (window.lucide) lucide.createIcons();
+    await nextPaintFrame();
 
-      // Verifica no SQLite se o numero_controle já foi importado antes
-      if (isNoteAlreadyInSQLite(parsedNote.numero_controle)) {
-        skippedDuplicates.push(`${parsedNote.numero_controle} (${file.name})`);
-        continue;
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      updatePdfImportProgress({
+        visible: true,
+        current: i,
+        total: files.length,
+        fileName: file.name,
+        okCount: newlyParsedNotes.length,
+        dupCount: skippedDuplicates.length,
+        errCount: errorCount
+      });
+      await nextPaintFrame();
+
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const base64Pdf = arrayBufferToBase64(arrayBuffer);
+        const extractedText = await extractTextFromPDFBuffer(arrayBuffer);
+        const parsedNote = parseSinacorNote(extractedText, file.name, base64Pdf);
+
+        // Verifica no SQLite se o numero_controle já foi importado antes
+        if (isNoteAlreadyInSQLite(parsedNote.numero_controle)) {
+          skippedDuplicates.push(`${parsedNote.numero_controle} (${file.name})`);
+          continue;
+        }
+
+        // Evita duplicidade dentro do próprio lote atual
+        const alreadyInStaging = stagedNotesQueue.some(n => n.numero_controle === parsedNote.numero_controle) ||
+                                 newlyParsedNotes.some(n => n.numero_controle === parsedNote.numero_controle);
+        if (alreadyInStaging) {
+          skippedDuplicates.push(`${parsedNote.numero_controle} (Duplicado na pasta)`);
+          continue;
+        }
+
+        newlyParsedNotes.push(parsedNote);
+      } catch (err) {
+        errorCount++;
+        console.error('Erro ao ler PDF:', file.name, err);
+        showToast((err && err.userMessage) || `Falha ao processar ${file.name}`, 'error');
+      } finally {
+        updatePdfImportProgress({
+          visible: true,
+          current: i + 1,
+          total: files.length,
+          fileName: file.name,
+          okCount: newlyParsedNotes.length,
+          dupCount: skippedDuplicates.length,
+          errCount: errorCount
+        });
       }
-
-      // Evita duplicidade dentro do próprio lote atual
-      const alreadyInStaging = stagedNotesQueue.some(n => n.numero_controle === parsedNote.numero_controle) ||
-                               newlyParsedNotes.some(n => n.numero_controle === parsedNote.numero_controle);
-      if (alreadyInStaging) {
-        skippedDuplicates.push(`${parsedNote.numero_controle} (Duplicado na pasta)`);
-        continue;
-      }
-
-      newlyParsedNotes.push(parsedNote);
-    } catch (err) {
-      console.error('Erro ao ler PDF:', file.name, err);
-      showToast((err && err.userMessage) || `Falha ao processar ${file.name}`, 'error');
     }
-  }
 
-  // Exibe alerta se alguma nota foi barrada por já constar no banco
-  if (skippedDuplicates.length > 0) {
-    const alertBox = document.getElementById('duplicateNotesAlert');
-    const listEl = document.getElementById('duplicateNotesList');
-    listEl.innerHTML = skippedDuplicates.map(item => `<li>Nota <strong>${item}</strong> ignorada (já consta no banco de dados).</li>`).join('');
-    alertBox.classList.remove('hidden');
-    showToast(`${skippedDuplicates.length} nota(s) já existente(s) ignorada(s).`, 'info');
-  }
+    // Exibe alerta se alguma nota foi barrada por já constar no banco
+    if (skippedDuplicates.length > 0) {
+      const alertBox = document.getElementById('duplicateNotesAlert');
+      const listEl = document.getElementById('duplicateNotesList');
+      listEl.innerHTML = skippedDuplicates.map(item => `<li>Nota <strong>${escapeSavedNoteText(item)}</strong> ignorada (já consta no banco de dados).</li>`).join('');
+      alertBox.classList.remove('hidden');
+      showToast(`${skippedDuplicates.length} nota(s) já existente(s) ignorada(s).`, 'info');
+    }
 
-  if (newlyParsedNotes.length > 0) {
-    stagedNotesQueue.push(...newlyParsedNotes);
-    renderStagingScreen();
-    showToast(`${newlyParsedNotes.length} nota(s) carregada(s) para conferência!`, 'success');
+    if (newlyParsedNotes.length > 0) {
+      stagedNotesQueue.push(...newlyParsedNotes);
+      renderStagingScreen();
+      showToast(`${newlyParsedNotes.length} nota(s) carregada(s) para conferência!`, 'success');
+    }
+  } finally {
+    updatePdfImportProgress({ visible: false });
+    setPdfImportUiBusy(false);
+    isImportingPdfs = false;
   }
 }
 
@@ -311,7 +400,20 @@ export function cancelStaging() {
 }
 
 export async function commitStagedNotesToSQLite() {
-  if (stagedNotesQueue.length === 0) return;
+  if (stagedNotesQueue.length === 0 || isCommittingNotes) return;
+
+  isCommittingNotes = true;
+  const commitBtn = document.getElementById('btnCommitStagedNotes');
+  const cancelBtn = document.getElementById('btnCancelStagedNotes');
+  const originalCommitHtml = commitBtn ? commitBtn.innerHTML : '';
+  const totalToSave = stagedNotesQueue.length;
+  if (commitBtn) {
+    commitBtn.disabled = true;
+    commitBtn.innerHTML = `<i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i><span>Salvando ${totalToSave} ${totalToSave === 1 ? 'nota' : 'notas'}…</span>`;
+    if (window.lucide) lucide.createIcons();
+  }
+  if (cancelBtn) cancelBtn.disabled = true;
+  await nextPaintFrame();
 
   let importedCount = 0;
   try {
@@ -388,6 +490,14 @@ export async function commitStagedNotesToSQLite() {
     try { db.run('ROLLBACK;'); } catch (_) {}
     console.error('Erro ao salvar notas no SQLite:', err);
     showToast('Erro ao gravar no banco de dados.', 'error');
+  } finally {
+    isCommittingNotes = false;
+    if (commitBtn) {
+      commitBtn.disabled = false;
+      commitBtn.innerHTML = originalCommitHtml;
+      if (window.lucide) lucide.createIcons();
+    }
+    if (cancelBtn) cancelBtn.disabled = false;
   }
 }
 

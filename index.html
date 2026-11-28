@@ -538,7 +538,7 @@
               class="hidden"
               data-change="handlePdfSelection" data-arg="arquivo"
             />
-            <button type="button" data-click="triggerClick" data-target="pdfFileInput" class="w-full py-4 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2.5">
+            <button type="button" id="btnImportPdfFiles" data-click="triggerClick" data-target="pdfFileInput" class="w-full py-4 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2.5">
               <i data-lucide="file-up" class="w-5 h-5"></i><span>Importar notas (PDF)</span>
             </button>
 
@@ -551,9 +551,27 @@
               class="hidden"
               data-change="handlePdfSelection" data-arg="diretorio"
             />
-            <button type="button" data-click="triggerClick" data-target="pdfDirInput" class="w-full py-2.5 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold transition flex items-center justify-center gap-2">
+            <button type="button" id="btnImportPdfDir" data-click="triggerClick" data-target="pdfDirInput" class="w-full py-2.5 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 disabled:opacity-50 border border-slate-700 text-slate-300 text-xs font-semibold transition flex items-center justify-center gap-2">
               <i data-lucide="folder-search" class="w-4 h-4"></i><span>Importar uma pasta inteira (ignora notas já salvas)</span>
             </button>
+          </div>
+
+          <!-- Feedback em tempo real durante a leitura dos PDFs -->
+          <div id="pdfImportProgress" role="status" aria-live="polite" class="hidden rounded-2xl bg-slate-950/80 border border-emerald-500/30 p-3.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="flex items-center gap-2 text-xs font-bold text-emerald-300 min-w-0">
+                <i data-lucide="loader-2" class="w-4 h-4 animate-spin shrink-0"></i>
+                <span id="pdfImportProgressTitle" class="truncate">Lendo notas de corretagem…</span>
+              </span>
+              <span id="pdfImportProgressCount" class="text-xs font-mono font-bold text-white whitespace-nowrap shrink-0">0 / 0</span>
+            </div>
+            <div class="h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div id="pdfImportProgressBar" class="h-2 rounded-full bg-emerald-500 transition-all duration-300" style="width:0%"></div>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span id="pdfImportProgressFile" class="text-slate-400 font-mono truncate min-w-0"></span>
+              <span id="pdfImportProgressStats" class="text-slate-500 whitespace-nowrap shrink-0"></span>
+            </div>
           </div>
         </div>
 
@@ -590,16 +608,18 @@
           <div class="flex flex-col sm:flex-row gap-3 pt-3 border-t border-slate-800">
             <button
               type="button"
+              id="btnCommitStagedNotes"
               data-click="commitStagedNotesToSQLite"
-              class="flex-1 py-3.5 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2"
+              class="flex-1 py-3.5 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2"
             >
               <i data-lucide="check-circle-2" class="w-5 h-5"></i>
               <span>Confirmar e Salvar no Banco de Dados</span>
             </button>
             <button
               type="button"
+              id="btnCancelStagedNotes"
               data-click="cancelStaging"
-              class="py-3.5 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-sm transition flex items-center justify-center gap-2"
+              class="py-3.5 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 font-semibold text-sm transition flex items-center justify-center gap-2"
             >
               <i data-lucide="x-circle" class="w-4 h-4"></i>
               <span>Cancelar</span>

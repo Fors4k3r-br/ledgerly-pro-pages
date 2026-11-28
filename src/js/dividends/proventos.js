@@ -311,13 +311,17 @@ function renderDividendCalendarSection() {
       const cardsHtml = showHiddenCalendarItems
         ? `<div class="space-y-2.5">${hidden.map(h => `
             <article class="glass-card rounded-2xl p-3.5 border border-slate-800 space-y-2.5">
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0 flex items-center gap-1.5 flex-wrap">
-                  <strong class="font-mono text-sm font-extrabold text-slate-200">${esc(h.ticker)}</strong>
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300">${esc(PROV_TIPOS[h.tipoCode] || h.tipoRaw)}</span>
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-400">Sem direito</span>
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <strong class="font-mono text-sm font-extrabold text-slate-200 shrink-0">${esc(h.ticker)}</strong>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 whitespace-nowrap truncate">${esc(PROV_TIPOS[h.tipoCode] || h.tipoRaw)}</span>
+                  </div>
+                  <span class="shrink-0 font-mono text-[11px] text-slate-400 whitespace-nowrap">${esc(formatUnitValueBR(h.valorUnitario))}/cota</span>
                 </div>
-                <span class="shrink-0 font-mono text-[11px] text-slate-400 whitespace-nowrap">${esc(formatUnitValueBR(h.valorUnitario))}/cota</span>
+                <div class="flex items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-400 whitespace-nowrap">Sem direito</span>
+                </div>
               </div>
               <dl class="rounded-xl bg-slate-950/80 border border-slate-800/80 px-3 divide-y divide-slate-800/70">
                 <div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]">
