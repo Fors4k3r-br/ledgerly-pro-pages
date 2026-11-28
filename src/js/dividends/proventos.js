@@ -20,7 +20,7 @@ let lastCalendarItems = [];
 
 function formatUnitValueBR(val) {
   const n = Number(val) || 0;
-  return 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+  return 'R$\u00A0' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
 }
 
 function formatIsoTimestampBR(iso) {
@@ -50,7 +50,7 @@ export async function loadDividendCalendarFeed(forceRefresh = false) {
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       if (!data || typeof data !== 'object' || Array.isArray(data) || !data.acoes || typeof data.acoes !== 'object') {
-        throw new Error('Formato inesperado em dividendos.json.');
+        throw new Error('Formato inesperado na agenda de proventos.');
       }
       if (data.status === 'offline' && !Object.keys(data.acoes).length) {
         dividendFeedState.status = 'error';
@@ -69,7 +69,7 @@ export async function loadDividendCalendarFeed(forceRefresh = false) {
         dividendFeedState.errorMsg = 'Não foi possível atualizar agora; exibindo última cópia carregada.';
       } else {
         dividendFeedState.status = 'error';
-        dividendFeedState.errorMsg = 'Não foi possível carregar dividendos.json. Verifique a conexão e tente novamente.';
+        dividendFeedState.errorMsg = 'Não foi possível carregar a agenda de proventos. Verifique a conexão e tente novamente.';
       }
       return false;
     } finally {
@@ -205,7 +205,7 @@ function renderDividendCalendarSection() {
   const esc = escapeSavedNoteText;
 
   if (dividendFeedState.status === 'loading' && !dividendFeedState.feed) {
-    if (syncEl) syncEl.textContent = 'Carregando agenda de dividendos.json…';
+    if (syncEl) syncEl.textContent = 'Carregando agenda de proventos…';
     if (listEl) {
       listEl.innerHTML = '<div class="glass-card rounded-2xl p-6 text-center text-xs text-slate-400">Carregando calendário de proventos…</div>';
     }
@@ -243,7 +243,7 @@ function renderDividendCalendarSection() {
     const ts = formatIsoTimestampBR(cal.meta.atualizadoEm);
     syncEl.textContent = ts
       ? `Agenda atualizada em ${ts} · ${cal.meta.totalAtivosFeed} ativos monitorados`
-      : `${cal.meta.totalAtivosFeed} ativos monitorados em dividendos.json`;
+      : `${cal.meta.totalAtivosFeed} ativos monitorados na agenda`;
   }
 
   if (warnEl) {
@@ -378,7 +378,7 @@ function renderDividendCalendarSection() {
 
   if (!filtered.length) {
     const emptyMsg = cal.items.length === 0
-      ? 'Nenhum provento previsto encontrado em dividendos.json para a sua custódia atual.'
+      ? 'Nenhum provento previsto para a sua carteira no momento.'
       : 'Nenhum evento encontrado neste filtro.';
     listEl.innerHTML = `<div class="glass-card rounded-2xl p-6 text-center text-xs text-slate-400">${esc(emptyMsg)}</div>`;
     return;
@@ -411,34 +411,36 @@ function renderDividendCalendarSection() {
         ? `<button type="button" data-click="confirmCalendarProvento" data-arg="${esc(item.key)}" class="w-full py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition flex items-center justify-center gap-1.5"><i data-lucide="calendar-check" class="w-4 h-4"></i><span>Confirmar recebimento</span></button>`
         : `<button type="button" data-click="confirmCalendarProvento" data-arg="${esc(item.key)}" class="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-xs transition flex items-center justify-center gap-1.5"><i data-lucide="plus" class="w-3.5 h-3.5"></i><span>Lançar provento</span></button>`;
 
+    const qtyText = item.isFutureCom
+      ? `${formatNumber(item.qtdNaDataCom)} cotas atuais`
+      : item.isSoldAfterCom
+        ? `${formatNumber(item.qtdNaDataCom)} cotas na data limite (posição encerrada)`
+        : item.isPartialRight && item.qtdAtual > item.qtdNaDataCom
+          ? `${formatNumber(item.qtdNaDataCom)} de ${formatNumber(item.qtdAtual)} cotas tinham direito na data limite`
+          : item.isPartialRight
+            ? `${formatNumber(item.qtdNaDataCom)} cotas na data limite (atual: ${formatNumber(item.qtdAtual)})`
+            : `${formatNumber(item.qtdNaDataCom)} cotas na data limite`;
+
     return `
       <article class="glass-card rounded-2xl p-4 border ${borderCls} space-y-3">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0 space-y-1">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <strong class="font-mono text-sm font-extrabold text-white">${esc(item.ticker)}</strong>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300">${esc(PROV_TIPOS[item.tipoCode] || item.tipoRaw)}</span>
-              ${statusBadge}
-              ${milestoneTag ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/15 text-indigo-300">${esc(milestoneTag)}</span>` : ''}
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <strong class="font-mono text-sm font-extrabold text-white shrink-0">${esc(item.ticker)}</strong>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 whitespace-nowrap truncate">${esc(PROV_TIPOS[item.tipoCode] || item.tipoRaw)}</span>
             </div>
-            <p class="text-[11px] text-slate-400 font-mono">
-              ${esc(
-                item.isFutureCom
-                  ? `${formatNumber(item.qtdNaDataCom)} cotas atuais`
-                  : item.isSoldAfterCom
-                    ? `${formatNumber(item.qtdNaDataCom)} cotas na data limite (posição encerrada)`
-                    : item.isPartialRight && item.qtdAtual > item.qtdNaDataCom
-                      ? `${formatNumber(item.qtdNaDataCom)} de ${formatNumber(item.qtdAtual)} cotas tinham direito na data limite`
-                      : item.isPartialRight
-                        ? `${formatNumber(item.qtdNaDataCom)} cotas na data limite (atual: ${formatNumber(item.qtdAtual)})`
-                        : `${formatNumber(item.qtdNaDataCom)} cotas na data limite`
-              )} · ${esc(formatUnitValueBR(item.valorUnitario))}
-            </p>
+            <strong class="font-mono text-sm font-extrabold ${item.status === 'registrado' ? 'text-slate-300' : 'text-emerald-400'} whitespace-nowrap shrink-0">${formatMoney(item.valorLiquido)}</strong>
           </div>
-          <div class="text-right shrink-0">
-            <strong class="block font-mono text-sm font-extrabold ${item.status === 'registrado' ? 'text-slate-300' : 'text-emerald-400'} whitespace-nowrap">${formatMoney(item.valorLiquido)}</strong>
-            <span class="block text-[10px] text-slate-500 font-mono whitespace-nowrap">${item.imposto > 0 ? `líq. (IR ${formatMoney(item.imposto)})` : 'líquido estimado'}</span>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+              ${statusBadge}
+              ${milestoneTag ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/15 text-indigo-300 whitespace-nowrap">${esc(milestoneTag)}</span>` : ''}
+            </div>
+            <span class="text-[10px] text-slate-500 font-mono whitespace-nowrap shrink-0">${item.imposto > 0 ? `líq. (IR ${formatMoney(item.imposto)})` : 'líquido estimado'}</span>
           </div>
+          <p class="text-[11px] text-slate-400 font-mono leading-relaxed">
+            ${esc(qtyText)} · <span class="whitespace-nowrap">${esc(formatUnitValueBR(item.valorUnitario))}</span>
+          </p>
         </div>
 
         <dl class="rounded-xl bg-slate-950/80 border border-slate-800/80 px-3 divide-y divide-slate-800/70">
