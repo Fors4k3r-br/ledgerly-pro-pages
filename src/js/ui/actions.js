@@ -80,6 +80,8 @@ import {
 } from '../portfolio/audit-view.js';
 import { checkForUpdate, showUpdateDialog } from '../pwa/updates-and-sw.js';
 import {
+  copyIrpfAllDiscriminacoes,
+  copyIrpfDiscriminacao,
   exportReportsExcel,
   exportReportsPDF,
   renderReports,
@@ -217,6 +219,8 @@ const CLICK_ACTIONS = {
   exportReportsPDF: () => exportReportsPDF(),
   exportReportsExcel: () => exportReportsExcel(),
   setReportView: el => setReportView(el.dataset.arg),
+  copyIrpfDiscriminacao: el => copyIrpfDiscriminacao(el.dataset.arg),
+  copyIrpfAllDiscriminacoes: () => copyIrpfAllDiscriminacoes(),
 
   // PWA / atualizações
   checkForUpdate: () => checkForUpdate(),
