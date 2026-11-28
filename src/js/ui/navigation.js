@@ -77,7 +77,7 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape') togg
 export function switchTab(tabId, pushHistory = true) {
   toggleSideMenu(false);
   clearToolbarFocus();
-  const tabs = ['carteira', 'posicoes', 'adicionar', 'relatorios', 'proventos', 'conferencia', 'config', 'banco', 'seguranca', 'apis', 'api-brapi', 'temas', 'sync', 'sobre'];
+  const tabs = ['carteira', 'posicoes', 'ativo', 'adicionar', 'relatorios', 'proventos', 'conferencia', 'config', 'banco', 'seguranca', 'apis', 'api-brapi', 'temas', 'sync', 'sobre'];
   tabs.forEach(t => {
     const section = document.getElementById(`tab-${t}`);
     if (section) {
@@ -85,7 +85,7 @@ export function switchTab(tabId, pushHistory = true) {
     }
   });
 
-  const activeNavId = ['banco', 'seguranca', 'apis', 'api-brapi', 'temas', 'sync', 'sobre'].includes(tabId) ? 'config' : tabId;
+  const activeNavId = ['banco', 'seguranca', 'apis', 'api-brapi', 'temas', 'sync', 'sobre'].includes(tabId) ? 'config' : (tabId === 'ativo' ? 'posicoes' : tabId);
   document.querySelectorAll('[data-menu-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.menuTab === activeNavId));
   document.querySelectorAll('[data-bottom-tab]').forEach(btn => { const isMenu = btn.dataset.bottomTab === 'menu'; const represented = ['carteira', 'posicoes', 'adicionar', 'relatorios'].includes(activeNavId); btn.classList.toggle('active', isMenu ? !represented : btn.dataset.bottomTab === activeNavId); });
 

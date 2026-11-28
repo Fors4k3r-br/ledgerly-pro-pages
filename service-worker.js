@@ -28,6 +28,8 @@ const CORE_SHELL = [
   "./src/js/core/database.js",
   "./src/js/security/lock-screen.js",
   "./src/js/portfolio/positions.js",
+  "./src/js/portfolio/asset-evolution.js",
+  "./src/js/portfolio/asset-evolution-view.js",
   "./src/js/portfolio/brapi.js",
   "./src/js/portfolio/position-import.js",
   "./src/js/portfolio/audit.js",

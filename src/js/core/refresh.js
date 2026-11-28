@@ -9,6 +9,7 @@ import { renderSavedNotesHistory } from '../notes/notes-manager.js';
 import { renderProventos } from '../dividends/proventos.js';
 import { renderReports } from '../reports/reports-view.js';
 import { renderAuditView } from '../portfolio/audit-view.js';
+import { refreshAssetEvolutionIfOpen } from '../portfolio/asset-evolution-view.js';
 import { updateSecurityUIState } from '../security/lock-screen.js';
 import { renderThemeCard } from '../ui/navigation.js';
 
@@ -27,6 +28,7 @@ export function runRefreshAllViews() {
   if (document.getElementById('tab-conferencia') && !document.getElementById('tab-conferencia').classList.contains('hidden')) {
     renderAuditView();
   }
+  refreshAssetEvolutionIfOpen();
   updateDatabaseStats();
   updateSecurityUIState();
   lucide.createIcons();

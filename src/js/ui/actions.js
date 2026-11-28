@@ -62,6 +62,13 @@ import {
   updateTickerQuote
 } from '../portfolio/positions.js';
 import {
+  onAssetEvoTickerChange,
+  openAssetEvolution,
+  setAssetEvoMode,
+  setAssetEvoRange,
+  setAssetEvoTimelineFilter
+} from '../portfolio/asset-evolution-view.js';
+import {
   clearAuditChecklist,
   clearAuditImportedFile,
   handleAuditFileImport,
@@ -194,6 +201,12 @@ const CLICK_ACTIONS = {
   confirmCalendarProvento: el => confirmCalendarProvento(el.dataset.arg),
   toggleHiddenCalendarItems: () => toggleHiddenCalendarItems(),
 
+  // Evolução individual do ativo
+  openAssetEvolution: el => openAssetEvolution(el.dataset.arg),
+  setAssetEvoMode: el => setAssetEvoMode(el.dataset.arg),
+  setAssetEvoRange: el => setAssetEvoRange(el.dataset.arg),
+  setAssetEvoTimelineFilter: el => setAssetEvoTimelineFilter(el.dataset.arg),
+
   // Conferência da carteira
   setAuditSubView: el => setAuditSubView(el.dataset.arg),
   clearAuditImportedFile: () => clearAuditImportedFile(),
@@ -225,6 +238,7 @@ const CHANGE_ACTIONS = {
   renderReports: () => renderReports(),
   applyPositionsView: () => applyPositionsView(),
   setPositionsCorretora: () => setPositionsCorretora(),
+  onAssetEvoTickerChange: () => onAssetEvoTickerChange(),
   handlePdfSelection: (el, event) => handlePdfSelection(event, el.dataset.arg),
   filterSavedNotes: el => filterSavedNotes(el.dataset.arg === 'true'),
   onManCorretoraChange: () => onManCorretoraChange(),

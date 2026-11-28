@@ -541,6 +541,10 @@ export function applyPositionsView() {
           </div>
         </button>
         <div id="pos-details-${idx}" class="hidden bg-slate-950/80 border-t border-slate-800 p-4 space-y-4">
+          <button type="button" data-click="openAssetEvolution" data-arg="${esc(pos.ticker)}" class="w-full py-2.5 px-3.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition flex items-center justify-center gap-2">
+            <i data-lucide="trending-up" class="w-4 h-4"></i>
+            <span>Ver evolução e histórico completo</span>
+          </button>
           ${posicao}${resultado}${custos}${cotacao}${historico}
         </div>
       </div>`;

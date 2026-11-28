@@ -3,9 +3,18 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.41',
-  build: 65,
+  version: '1.4.42',
+  build: 66,
   entries: [
+    {
+      version: '1.4.42',
+      date: '2026-11-28',
+      notes: [
+        'Evolução individual dos ativos: nova tela dedicada por papel (acessível em Ativos) com gráfico interativo de "Investido × Mercado" e "Preço médio × Cotação" integrado aos snapshots diários (daily.db), filtros de período (1S, 1M, 6M, 1A, Tudo) e troca rápida entre ativos.',
+        'Linha do tempo unificada por ativo: reúne compras, vendas (com impacto no preço médio e resultado apurado) e proventos recebidos em ordem cronológica, além de indicadores de Yield on Cost, resultado realizado e taxas acumuladas.',
+        'GitHub Actions: atualizado atualizar.yml para actions/checkout@v5 e actions/setup-java@v5 (removendo avisos de Node.js 20 depreciado).'
+      ]
+    },
     {
       version: '1.4.41',
       date: '2026-11-28',
