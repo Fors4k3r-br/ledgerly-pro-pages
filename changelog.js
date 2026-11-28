@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.43',
-  build: 67,
+  version: '1.4.44',
+  build: 68,
   entries: [
+    {
+      version: '1.4.44',
+      date: '2026-11-28',
+      notes: [
+        'Relatórios IRPF (PDF): substituído o fluxo antigo de pop-up/impressão (window.open + window.print) por um gerador binário direto de PDF 1.4 em memória (download imediato igual ao Excel), eliminando PDFs de 0 bytes e travamentos no PWA instalado, com paginação controlada, numeração de páginas e repetição automática de cabeçalhos.'
+      ]
+    },
     {
       version: '1.4.43',
       date: '2026-11-28',

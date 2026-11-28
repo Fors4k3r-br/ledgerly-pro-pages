@@ -16,6 +16,7 @@ const CORE_SHELL = [
   "./src/js/notes/note-parser.js",
   "./src/js/security/encryption.js",
   "./src/js/reports/excel-export.js",
+  "./src/js/reports/pdf-export.js",
   "./src/js/core/theme-init.js",
   "./src/js/core/state.js",
   "./src/js/core/events.js",
