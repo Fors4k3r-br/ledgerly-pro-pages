@@ -4,7 +4,7 @@ import { deriveSyncKey, sha256Bytes, sealDb, openDb } from '../security/encrypti
 import { SQL, db, setDb, dailyDb, setDailyDb } from '../core/state.js';
 import { bytesOf, hexOf } from '../core/utils.js';
 import { refreshAllViews, registerAfterPersistHandler, registerEmptyIdbRecoveryHandler, registerFreshInstallResetHandler } from '../core/events.js';
-import { createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase } from '../core/database.js';
+import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase } from '../core/database.js';
 import { ledgerlyModal, openConfirmDialog, renderThemeCard, showToast, switchTab } from '../ui/navigation.js';
 
 // ===== SINCRONIZAÇÃO COM GOOGLE DRIVE =====
@@ -155,7 +155,7 @@ export async function hashCurrentPair() {
 
 export async function packSyncPackage(central,daily) {
   const a=new Uint8Array(central), b=new Uint8Array(daily);
-  const manifest={format:'LedgerlyPair',formatVersion:3,pairId:`${Date.now()}-${hexOf(crypto.getRandomValues(new Uint8Array(6)))}`,createdAt:new Date().toISOString(),central:{file:'central.db',schemaVersion:3,sha256:await sha256Bytes(a)},daily:{file:'daily.db',schemaVersion:1,sha256:await sha256Bytes(b)}};
+  const manifest={format:'LedgerlyPair',formatVersion:3,pairId:`${Date.now()}-${hexOf(crypto.getRandomValues(new Uint8Array(6)))}`,createdAt:new Date().toISOString(),central:{file:'central.db',schemaVersion:LEDGERLY_SCHEMA_VERSION,sha256:await sha256Bytes(a)},daily:{file:'daily.db',schemaVersion:1,sha256:await sha256Bytes(b)}};
   const meta=new TextEncoder().encode(JSON.stringify(manifest));
   const out=new Uint8Array(16+meta.length+a.length+b.length);
   out.set(new TextEncoder().encode('LGP3'),0);
@@ -194,14 +194,14 @@ export function validateDatabasePair(central,daily) {
   if (dailyTables.includes('ativos') || dailyTables.includes('operacoes') || dailyTables.includes('notas_corretagem')) throw new Error('O daily.db contém tabelas que pertencem ao central.db.');
   const cv=Number(rowsFromDatabase(central,'SELECT MAX(version) v FROM schema_migrations')[0]?.v||0);
   const dv=Number(rowsFromDatabase(daily,'SELECT MAX(version) v FROM schema_migrations')[0]?.v||0);
-  if (cv!==3 || dv!==1) throw new Error('Os bancos possuem versões de schema incompatíveis.');
+  if (cv < LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION || cv > LEDGERLY_SCHEMA_VERSION || dv !== 1) throw new Error('Os bancos possuem versões de schema incompatíveis.');
 }
 
 export async function applyRemoteDb(bytes) {
   const pair = await unpackSyncPackage(bytes);
   const nextCentral = new SQL.Database(pair.central), nextDaily = new SQL.Database(pair.daily);
   try {
-    if (pair.manifest.central.schemaVersion !== 3 || pair.manifest.daily.schemaVersion !== 1) {
+    if (pair.manifest.central.schemaVersion < LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION || pair.manifest.central.schemaVersion > LEDGERLY_SCHEMA_VERSION || pair.manifest.daily.schemaVersion !== 1) {
       throw new Error('Versões de schema incompatíveis no manifesto.');
     }
     validateDatabasePair(nextCentral, nextDaily);

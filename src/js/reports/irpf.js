@@ -253,6 +253,8 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
     fiiVendasBrutas: 0,
     fiiVendasLiquidas: 0,
     fiiResultado: 0,
+    irrfComuns: 0,
+    irrfFii: 0,
     salesCount: 0,
     dayTradeTickers: new Set()
   });
@@ -276,6 +278,7 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
     const qty = Math.max(0, Number(op.quantidade) || 0);
     const val = Number(op.valor_operacao) || (qty * (Number(op.preco_unitario) || 0));
     const fees = (Number(op.taxa_cblc) || 0) + (Number(op.taxa_bovespa) || 0) + (Number(op.taxa_corretagem) || 0);
+    const opIrrf = Math.max(0, Number(op.irrf) || 0);
     const brokerKey = op.corretora_id != null ? String(op.corretora_id) : (op.corretora_nome ? `name:${op.corretora_nome}` : 'none');
     const brokerEntry = item.brokers.get(brokerKey) || {
       nome: op.corretora_nome || '',
@@ -319,14 +322,17 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
         m.fiiVendasBrutas += grossSale;
         m.fiiVendasLiquidas += revenue;
         m.fiiResultado += result;
+        m.irrfFii += opIrrf;
       } else if (fiscal.bucket === 'etf_bdr') {
         m.etfBdrVendasBrutas += grossSale;
         m.etfBdrVendasLiquidas += revenue;
         m.etfBdrResultado += result;
+        m.irrfComuns += opIrrf;
       } else {
         m.acoesVendasBrutas += grossSale;
         m.acoesVendasLiquidas += revenue;
         m.acoesResultado += result;
+        m.irrfComuns += opIrrf;
       }
 
       if (d >= start) {
@@ -336,11 +342,13 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
           compras: 0,
           vendas: 0,
           taxas: 0,
+          irrf: 0,
           resultado: 0,
           quantidadeVendida: 0,
           operacoes: 0
         });
         row.vendas += revenue;
+        row.irrf += opIrrf;
         row.resultado += result;
         row.quantidadeVendida += sold;
         row.operacoes++;
@@ -352,6 +360,7 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
           vendaBruta: grossSale,
           vendaLiquida: revenue,
           custoBaixado: costSold,
+          irrf: opIrrf,
           resultado: result
         });
       }
@@ -367,6 +376,7 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
         quantidade: qty,
         valor: val,
         taxas: fees,
+        irrf: opIrrf,
         resultado: op.tipo_ordem === 'V' ? result : null
       });
       const row = annualByTicker[ticker] || (annualByTicker[ticker] = {
@@ -375,6 +385,7 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
         compras: 0,
         vendas: 0,
         taxas: 0,
+        irrf: 0,
         resultado: 0,
         quantidadeVendida: 0,
         operacoes: 0
@@ -382,6 +393,7 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
       if (op.tipo_ordem === 'C') {
         row.compras += val + fees;
         row.taxas += fees;
+        row.irrf += opIrrf;
         row.operacoes++;
       } else if (op.tipo_ordem === 'V') {
         row.taxas += fees;
@@ -465,16 +477,27 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
   });
   const bensPorGrupo = Array.from(groupTotalsMap.values()).sort((a, b) => a.grupoCodigo.localeCompare(b.grupoCodigo));
 
-  // Apuração mensal histórica (carregando prejuízo acumulado desde anos anteriores)
+  // Apuração mensal histórica (carregando prejuízo acumulado desde anos anteriores e IRRF dentro do mesmo ano-calendário)
   const allMonthKeys = Object.keys(monthlyRaw).sort();
   let lossCarryComuns = 0;
   let lossCarryFii = 0;
   let lossCarryStartOfYear = null;
+  let irrfCarryYear = '';
+  let irrfPoolComuns = 0;
+  let irrfPoolFii = 0;
 
   const yearMonthMap = new Map();
   const yearStartYm = `${year}-01`;
 
   for (const ym of allMonthKeys) {
+    const ymYear = ym.slice(0, 4);
+    if (ymYear !== irrfCarryYear) {
+      // Pela regra da Receita Federal, o IRRF ("dedo-duro") compensa DARF apenas dentro do mesmo ano-calendário.
+      irrfCarryYear = ymYear;
+      irrfPoolComuns = 0;
+      irrfPoolFii = 0;
+    }
+
     if (lossCarryStartOfYear === null && ym >= yearStartYm) {
       lossCarryStartOfYear = {
         comuns: round2(lossCarryComuns),
@@ -492,7 +515,7 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
     const prejuizoAnteriorComuns = lossCarryComuns;
     let prejuizoCompensadoComuns = 0;
     let baseComuns = 0;
-    let darfComuns = 0;
+    let darfComunsBruto = 0;
 
     if (resultadoPoolComuns < 0) {
       lossCarryComuns += Math.abs(resultadoPoolComuns);
@@ -500,14 +523,19 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
       prejuizoCompensadoComuns = Math.min(lossCarryComuns, resultadoPoolComuns);
       lossCarryComuns -= prejuizoCompensadoComuns;
       baseComuns = resultadoPoolComuns - prejuizoCompensadoComuns;
-      darfComuns = baseComuns * 0.15;
+      darfComunsBruto = baseComuns * 0.15;
     }
 
-    // FIIs (20%, sem isenção, balde próprio de prejuízo)
+    irrfPoolComuns += m.irrfComuns;
+    const irrfCompensadoComuns = Math.min(irrfPoolComuns, darfComunsBruto);
+    irrfPoolComuns -= irrfCompensadoComuns;
+    const darfComuns = Math.max(0, darfComunsBruto - irrfCompensadoComuns);
+
+    // FIIs (20%, sem isenção, balde próprio de prejuízo e IRRF)
     const prejuizoAnteriorFii = lossCarryFii;
     let prejuizoCompensadoFii = 0;
     let baseFii = 0;
-    let darfFii = 0;
+    let darfFiiBruto = 0;
 
     if (m.fiiResultado < 0) {
       lossCarryFii += Math.abs(m.fiiResultado);
@@ -515,10 +543,17 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
       prejuizoCompensadoFii = Math.min(lossCarryFii, m.fiiResultado);
       lossCarryFii -= prejuizoCompensadoFii;
       baseFii = m.fiiResultado - prejuizoCompensadoFii;
-      darfFii = baseFii * 0.20;
+      darfFiiBruto = baseFii * 0.20;
     }
 
+    irrfPoolFii += m.irrfFii;
+    const irrfCompensadoFii = Math.min(irrfPoolFii, darfFiiBruto);
+    irrfPoolFii -= irrfCompensadoFii;
+    const darfFii = Math.max(0, darfFiiBruto - irrfCompensadoFii);
+
     const darfTotal = round2(darfComuns + darfFii);
+    const irrfMes = round2(m.irrfComuns + m.irrfFii);
+    const irrfCompensadoMes = round2(irrfCompensadoComuns + irrfCompensadoFii);
 
     if (ym.startsWith(`${year}-`)) {
       const monthIdx = Math.max(0, Math.min(11, Number(ym.slice(5, 7)) - 1));
@@ -540,6 +575,10 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
         prejuizoCompensadoComuns: round2(prejuizoCompensadoComuns),
         prejuizoRestanteComuns: round2(lossCarryComuns),
         baseComuns: round2(baseComuns),
+        darfComunsBruto: round2(darfComunsBruto),
+        irrfComuns: round2(m.irrfComuns),
+        irrfCompensadoComuns: round2(irrfCompensadoComuns),
+        irrfSaldoComuns: round2(irrfPoolComuns),
         darfComuns: round2(darfComuns),
         fiiVendasBrutas: round2(m.fiiVendasBrutas),
         fiiVendasLiquidas: round2(m.fiiVendasLiquidas),
@@ -548,7 +587,13 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
         prejuizoCompensadoFii: round2(prejuizoCompensadoFii),
         prejuizoRestanteFii: round2(lossCarryFii),
         baseFii: round2(baseFii),
+        darfFiiBruto: round2(darfFiiBruto),
+        irrfFii: round2(m.irrfFii),
+        irrfCompensadoFii: round2(irrfCompensadoFii),
+        irrfSaldoFii: round2(irrfPoolFii),
         darfFii: round2(darfFii),
+        irrfMes,
+        irrfCompensadoMes,
         darfTotal,
         darfAbaixoMinimo: darfTotal > 0.005 && darfTotal < 10,
         dayTradeTickers: Array.from(m.dayTradeTickers).sort()
@@ -632,6 +677,9 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
   const totalDarfComuns = round2(monthlyApuracao.reduce((a, m) => a + m.darfComuns, 0));
   const totalDarfFii = round2(monthlyApuracao.reduce((a, m) => a + m.darfFii, 0));
   const totalDarfAno = round2(monthlyApuracao.reduce((a, m) => a + m.darfTotal, 0));
+  const totalIrrfVendasAno = round2(monthlyApuracao.reduce((a, m) => a + m.irrfMes, 0));
+  const totalIrrfCompensadoAno = round2(monthlyApuracao.reduce((a, m) => a + m.irrfCompensadoMes, 0));
+  const totalIrrfSaldoRestituirAno = round2(Math.max(0, totalIrrfVendasAno - totalIrrfCompensadoAno));
 
   return {
     year,
@@ -665,7 +713,10 @@ export function buildIrpfReportDataset({ year, ops = [], proventos = [] } = {}) 
       resultado: round2(sales.reduce((a, x) => a + x.resultado, 0)),
       darfComuns: totalDarfComuns,
       darfFii: totalDarfFii,
-      darfAno: totalDarfAno
+      darfAno: totalDarfAno,
+      irrfVendasAno: totalIrrfVendasAno,
+      irrfCompensadoAno: totalIrrfCompensadoAno,
+      irrfSaldoRestituirAno: totalIrrfSaldoRestituirAno
     }
   };
 }

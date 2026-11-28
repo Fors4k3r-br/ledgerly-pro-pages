@@ -502,21 +502,25 @@ export function buildIrpfPdfBlob(d) {
   );
 
   // 3. Apuração Mensal de Vendas e DARF
+  const irrfSummaryPart = d.totals.irrfVendasAno > 0
+    ? ` · IRRF retido: ${fmtBRL(d.totals.irrfVendasAno)} (abatido: ${fmtBRL(d.totals.irrfCompensadoAno)} · saldo IRPF: ${fmtBRL(d.totals.irrfSaldoRestituirAno)})`
+    : '';
   doc.addSectionHeader(
     '3. Apuração Mensal de Vendas e DARF (Swing Trade)',
-    `DARF estimado no ano: ${fmtBRL(d.totals.darfAno)} · Prejuízo acumulado ao fim de ${d.year}: Comuns ${fmtBRL(d.lossCarryEndOfYear.comuns)} · FIIs ${fmtBRL(d.lossCarryEndOfYear.fii)}`
+    `DARF líquido estimado no ano: ${fmtBRL(d.totals.darfAno)} · Prejuízo acumulado ao fim de ${d.year}: Comuns ${fmtBRL(d.lossCarryEndOfYear.comuns)} · FIIs ${fmtBRL(d.lossCarryEndOfYear.fii)}${irrfSummaryPart}`
   );
   doc.addTable(
     [
-      { label: 'Mês', width: 94, bold: true },
-      { label: 'Vendas Ações', width: 86, align: 'right' },
-      { label: 'Isenção 20k', width: 88 },
-      { label: 'Result. Ações', width: 88, align: 'right' },
-      { label: 'Result. ETF/BDR', width: 88, align: 'right' },
-      { label: 'DARF 15%', width: 82, align: 'right' },
-      { label: 'Result. FIIs', width: 86, align: 'right' },
-      { label: 'DARF 20%', width: 80, align: 'right' },
-      { label: 'DARF Total', width: 86, align: 'right', bold: true }
+      { label: 'Mês', width: 84, bold: true },
+      { label: 'Vendas Ações', width: 80, align: 'right' },
+      { label: 'Isenção 20k', width: 78 },
+      { label: 'Result. Ações', width: 80, align: 'right' },
+      { label: 'Result. ETF/BDR', width: 80, align: 'right' },
+      { label: 'IRRF Mês', width: 66, align: 'right' },
+      { label: 'DARF 15%', width: 76, align: 'right' },
+      { label: 'Result. FIIs', width: 78, align: 'right' },
+      { label: 'DARF 20%', width: 74, align: 'right' },
+      { label: 'DARF Líq.', width: 82, align: 'right', bold: true }
     ],
     (d.monthlyApuracao || []).map(m => [
       m.monthLabel,
@@ -524,6 +528,7 @@ export function buildIrpfPdfBlob(d) {
       m.isAcoesIsento ? 'Isento <= 20k' : (m.acimaLimite20k ? 'Tributável > 20k' : '—'),
       { text: fmtBRL(m.acoesResultado), color: m.acoesResultado < 0 ? [0.75, 0.14, 0.25] : null },
       { text: fmtBRL(m.etfBdrResultado), color: m.etfBdrResultado < 0 ? [0.75, 0.14, 0.25] : null },
+      fmtBRL(m.irrfMes),
       fmtBRL(m.darfComuns),
       { text: fmtBRL(m.fiiResultado), color: m.fiiResultado < 0 ? [0.75, 0.14, 0.25] : null },
       fmtBRL(m.darfFii),
@@ -548,15 +553,16 @@ export function buildIrpfPdfBlob(d) {
   );
   doc.addTable(
     [
-      { label: 'Data', width: 64 },
-      { label: 'Tipo', width: 54 },
-      { label: 'Ativo', width: 56, bold: true },
-      { label: 'Categoria', width: 70 },
-      { label: 'Corretora', width: 194 },
-      { label: 'Quantidade', width: 66, align: 'right' },
-      { label: 'Valor bruto', width: 94, align: 'right' },
-      { label: 'Taxas', width: 74, align: 'right' },
-      { label: 'Resultado venda', width: 106, align: 'right', bold: true }
+      { label: 'Data', width: 60 },
+      { label: 'Tipo', width: 50 },
+      { label: 'Ativo', width: 54, bold: true },
+      { label: 'Categoria', width: 64 },
+      { label: 'Corretora', width: 168 },
+      { label: 'Quantidade', width: 62, align: 'right' },
+      { label: 'Valor bruto', width: 88, align: 'right' },
+      { label: 'Taxas', width: 68, align: 'right' },
+      { label: 'IRRF', width: 64, align: 'right' },
+      { label: 'Resultado venda', width: 100, align: 'right', bold: true }
     ],
     (d.operations || []).map(x => [
       isoToBR(x.data),
@@ -567,6 +573,7 @@ export function buildIrpfPdfBlob(d) {
       fmtQty(x.quantidade),
       fmtBRL(x.valor),
       fmtBRL(x.taxas),
+      (x.irrf || 0) > 0 ? fmtBRL(x.irrf) : '—',
       x.resultado === null
         ? '—'
         : { text: fmtBRL(x.resultado), bold: true, color: x.resultado < 0 ? [0.75, 0.14, 0.25] : [0.02, 0.47, 0.34] }

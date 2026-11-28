@@ -325,6 +325,7 @@ function renderTimelineCard(ev, esc) {
   if (ev.corretoraNome) metaParts.push(ev.corretoraNome);
   if (ev.numeroNota) metaParts.push(`Nota ${ev.numeroNota}`);
   if (ev.taxas > 0) metaParts.push(`Taxas ${formatMoney(ev.taxas)}`);
+  if (ev.irrf > 0) metaParts.push(`IRRF ${formatMoney(ev.irrf)}`);
 
   let impactLine = '';
   if (isBuy) {

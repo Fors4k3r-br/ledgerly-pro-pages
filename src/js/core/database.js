@@ -51,7 +51,8 @@ export async function initSQLiteDatabase() {
   }
 }
 
-const LEDGERLY_SCHEMA_VERSION = 3;
+export const LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION = 3;
+export const LEDGERLY_SCHEMA_VERSION = 4;
 
 export function rowsFromDatabase(database, sql, params = []) {
   const stmt = database.prepare(sql); stmt.bind(params); const rows = [];
@@ -59,17 +60,45 @@ export function rowsFromDatabase(database, sql, params = []) {
   stmt.free(); return rows;
 }
 
+function ensureColumnOn(target, table, col, ddl) {
+  const cols = rowsFromDatabase(target, `PRAGMA table_info(${table})`).map(c => c.name);
+  if (!cols.includes(col)) target.run(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+}
+
 export function createCentralSchema(target) {
   target.run('PRAGMA foreign_keys = ON;');
   const has = rowsFromDatabase(target, "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").length > 0;
-  if (has && Number(rowsFromDatabase(target, 'SELECT COALESCE(MAX(version),0) AS v FROM schema_migrations')[0]?.v || 0) >= LEDGERLY_SCHEMA_VERSION) { const ok=rowsFromDatabase(target,'PRAGMA integrity_check'); if (!ok.length || ok[0].integrity_check!=='ok' || rowsFromDatabase(target,'PRAGMA foreign_key_check').length) throw new Error('Falha na validação do central.db.'); return; }
+  const curVersion = has ? Number(rowsFromDatabase(target, 'SELECT COALESCE(MAX(version),0) AS v FROM schema_migrations')[0]?.v || 0) : 0;
+
+  if (curVersion >= LEDGERLY_SCHEMA_VERSION) {
+    ensureColumnOn(target, 'notas_corretagem', 'irrf', 'REAL DEFAULT 0');
+    ensureColumnOn(target, 'operacoes', 'irrf', 'REAL DEFAULT 0');
+    const ok = rowsFromDatabase(target, 'PRAGMA integrity_check');
+    if (!ok.length || ok[0].integrity_check !== 'ok' || rowsFromDatabase(target, 'PRAGMA foreign_key_check').length) {
+      throw new Error('Falha na validação do central.db.');
+    }
+    return;
+  }
+
+  // Migração incremental segura de v3 -> v4 sem perder nenhum dado existente.
+  if (curVersion >= LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION && curVersion < LEDGERLY_SCHEMA_VERSION) {
+    ensureColumnOn(target, 'notas_corretagem', 'irrf', 'REAL DEFAULT 0');
+    ensureColumnOn(target, 'operacoes', 'irrf', 'REAL DEFAULT 0');
+    target.run("INSERT OR REPLACE INTO schema_migrations(version,descricao) VALUES (4,'Coluna irrf (imposto de renda dedo-duro) em notas_corretagem e operacoes')");
+    const ok = rowsFromDatabase(target, 'PRAGMA integrity_check');
+    if (!ok.length || ok[0].integrity_check !== 'ok' || rowsFromDatabase(target, 'PRAGMA foreign_key_check').length) {
+      throw new Error('Falha na validação do central.db após migração.');
+    }
+    return;
+  }
+
   // Para a instalação inicial, o schema central é criado vazio e sem tabelas patrimoniais.
   target.run(`
     CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, aplicado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, descricao TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS corretoras (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, cnpj TEXT UNIQUE);
     CREATE TABLE IF NOT EXISTS ativos (ticker TEXT PRIMARY KEY COLLATE NOCASE, nome TEXT, criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, atualizado_em TEXT);
-    CREATE TABLE IF NOT EXISTS notas_corretagem (id INTEGER PRIMARY KEY AUTOINCREMENT, numero_controle TEXT NOT NULL UNIQUE, data_pregao TEXT NOT NULL, valor_operacoes REAL DEFAULT 0, total_cblc_bruto REAL DEFAULT 0, taxa_cblc REAL DEFAULT 0, taxa_bovespa REAL DEFAULT 0, taxa_corretagem REAL DEFAULT 0, valor_liquido_nota REAL DEFAULT 0, nome_arquivo TEXT, arquivo_base64 TEXT, criado_em TEXT, corretora_id INTEGER, FOREIGN KEY(corretora_id) REFERENCES corretoras(id) ON UPDATE CASCADE ON DELETE SET NULL);
-    CREATE TABLE IF NOT EXISTS operacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, nota_id INTEGER, numero_nota TEXT, data_operacao TEXT NOT NULL, ticker TEXT NOT NULL COLLATE NOCASE, especificacao TEXT, tipo_ordem TEXT NOT NULL, quantidade REAL NOT NULL, preco_unitario REAL NOT NULL, valor_operacao REAL NOT NULL, taxa_cblc REAL DEFAULT 0, taxa_bovespa REAL DEFAULT 0, taxa_corretagem REAL DEFAULT 0, corretora_id INTEGER, FOREIGN KEY(nota_id) REFERENCES notas_corretagem(id) ON UPDATE CASCADE ON DELETE CASCADE, FOREIGN KEY(ticker) REFERENCES ativos(ticker) ON UPDATE CASCADE ON DELETE RESTRICT, FOREIGN KEY(corretora_id) REFERENCES corretoras(id) ON UPDATE CASCADE ON DELETE SET NULL);
+    CREATE TABLE IF NOT EXISTS notas_corretagem (id INTEGER PRIMARY KEY AUTOINCREMENT, numero_controle TEXT NOT NULL UNIQUE, data_pregao TEXT NOT NULL, valor_operacoes REAL DEFAULT 0, total_cblc_bruto REAL DEFAULT 0, taxa_cblc REAL DEFAULT 0, taxa_bovespa REAL DEFAULT 0, taxa_corretagem REAL DEFAULT 0, irrf REAL DEFAULT 0, valor_liquido_nota REAL DEFAULT 0, nome_arquivo TEXT, arquivo_base64 TEXT, criado_em TEXT, corretora_id INTEGER, FOREIGN KEY(corretora_id) REFERENCES corretoras(id) ON UPDATE CASCADE ON DELETE SET NULL);
+    CREATE TABLE IF NOT EXISTS operacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, nota_id INTEGER, numero_nota TEXT, data_operacao TEXT NOT NULL, ticker TEXT NOT NULL COLLATE NOCASE, especificacao TEXT, tipo_ordem TEXT NOT NULL, quantidade REAL NOT NULL, preco_unitario REAL NOT NULL, valor_operacao REAL NOT NULL, taxa_cblc REAL DEFAULT 0, taxa_bovespa REAL DEFAULT 0, taxa_corretagem REAL DEFAULT 0, irrf REAL DEFAULT 0, corretora_id INTEGER, FOREIGN KEY(nota_id) REFERENCES notas_corretagem(id) ON UPDATE CASCADE ON DELETE CASCADE, FOREIGN KEY(ticker) REFERENCES ativos(ticker) ON UPDATE CASCADE ON DELETE RESTRICT, FOREIGN KEY(corretora_id) REFERENCES corretoras(id) ON UPDATE CASCADE ON DELETE SET NULL);
     CREATE TABLE IF NOT EXISTS cotacoes_atuais (ticker TEXT PRIMARY KEY COLLATE NOCASE, preco_atual REAL NOT NULL, atualizado_em TEXT, FOREIGN KEY(ticker) REFERENCES ativos(ticker) ON UPDATE CASCADE ON DELETE CASCADE);
     CREATE TABLE IF NOT EXISTS proventos (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL COLLATE NOCASE, tipo TEXT NOT NULL, data_pagamento TEXT NOT NULL, quantidade REAL DEFAULT 0, valor_bruto REAL NOT NULL, imposto REAL DEFAULT 0, valor_liquido REAL NOT NULL, observacao TEXT, corretora_id INTEGER, FOREIGN KEY(ticker) REFERENCES ativos(ticker) ON UPDATE CASCADE ON DELETE RESTRICT, FOREIGN KEY(corretora_id) REFERENCES corretoras(id) ON UPDATE CASCADE ON DELETE SET NULL);
     CREATE TABLE IF NOT EXISTS classificacao_manual (codigo TEXT PRIMARY KEY COLLATE NOCASE, setor TEXT NOT NULL, subsetor TEXT DEFAULT '', atualizado_em TEXT);
@@ -88,6 +117,7 @@ export function createCentralSchema(target) {
     CREATE TRIGGER IF NOT EXISTS trg_cotacoes_ensure_asset BEFORE INSERT ON cotacoes_atuais BEGIN INSERT OR IGNORE INTO ativos(ticker) VALUES(UPPER(TRIM(NEW.ticker))); END;
   `);
   target.run("INSERT OR REPLACE INTO schema_migrations(version,descricao) VALUES (3,'Separação entre banco central da carteira e histórico patrimonial diário')");
+  target.run("INSERT OR REPLACE INTO schema_migrations(version,descricao) VALUES (4,'Coluna irrf (imposto de renda dedo-duro) em notas_corretagem e operacoes')");
   const integrity = rowsFromDatabase(target, 'PRAGMA integrity_check');
   if (!integrity.length || integrity[0].integrity_check !== 'ok') throw new Error('Integridade do central.db inválida.');
   if (rowsFromDatabase(target, 'PRAGMA foreign_key_check').length) throw new Error('Há vínculos inválidos no central.db.');

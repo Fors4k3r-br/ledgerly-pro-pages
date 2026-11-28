@@ -73,6 +73,21 @@ export function parseSinacorNote(text, fileName, base64Pdf) {
         totalCorretagem = matchValAfterLabel(/Total\s+corretagem\s*\/\s*Despesas\s+([\d.,]+)/i);
       }
 
+      // Extrai I.R.R.F. s/ operações ("dedo-duro") sem confundir com o valor da base de cálculo
+      const extrairIrrfNota = () => {
+        const comBase = normalized.match(new RegExp('I\.?\s*R\.?\s*R\.?\s*F\.?\s*s\/\s*opera[cç][oõ]es[^\d]*?base\s*(?:R\$\s*)?' + NUM + '\s+(?:[DC]\s+)?' + NUM, 'i'));
+        if (comBase) return parseBrFloat(comBase[2]);
+        const antesIrrf = normalized.match(new RegExp(NUM + '\s+I\.?\s*R\.?\s*R\.?\s*F\.?\s*s\/\s*opera[cç][oõ]es', 'i'));
+        if (antesIrrf) return parseBrFloat(antesIrrf[1]);
+        const semBase = normalized.match(new RegExp('I\.?\s*R\.?\s*R\.?\s*F\.?\s*s\/\s*opera[cç][oõ]es\s+(?:[DC]\s+)?' + NUM, 'i'));
+        if (semBase) return parseBrFloat(semBase[1]);
+        return 0;
+      };
+      let irrfNota = extrairIrrfNota();
+      if (irrfNota > 0 && valorLiquidoOperacoes > 0 && irrfNota > valorLiquidoOperacoes * 0.05 + 1) {
+        irrfNota = 0; // proteção contra captura acidental da base de cálculo
+      }
+
       // Taxa CBLC = diferença entre o "Total CBLC" e o "Valor líquido das operações" (inclui outras taxas do bloco,
       // como a de transferência de ativos); sem os totais, usa liquidação + registro.
       let taxaCblcLiquida = taxaLiquidacao + taxaRegistro;
@@ -80,7 +95,6 @@ export function parseSinacorNote(text, fileName, base64Pdf) {
         const dif = Number(Math.abs(totalCblcBruto - valorLiquidoOperacoes).toFixed(2));
         if (dif > 0 && dif <= valorLiquidoOperacoes * 0.05 + 1 && dif >= taxaCblcLiquida) taxaCblcLiquida = dif;
       }
-      const valorLiquidoNota = liquidoImpresso0 || (valorLiquidoOperacoes + taxaCblcLiquida + totalBovespa + totalCorretagem);
 
       // 4. Extrai linhas de negócios realizados (Ex: BRADESCO PN N1-BBDC4 ou B3 ON NM-B3SA3)
       const operacoesExtraidas = [];
@@ -193,7 +207,23 @@ export function parseSinacorNote(text, fileName, base64Pdf) {
       const brl = v => 'R$ ' + v.toFixed(2).replace('.', ',');
       const liquidoImpresso = liquidoImpresso0;
       const saldoOps = operacoesExtraidas.reduce((a, o) => a + (o.tipo_ordem === 'V' ? o.valor_operacao : -o.valor_operacao), 0);
+
+      // Evita duplicidade quando a corretora soma o IRRF dentro de "Total corretagem / Despesas"
+      if (irrfNota > 0 && totalCorretagem >= irrfNota - 0.005) {
+        const baseSemIrrf = taxaCblcLiquida + totalBovespa + totalCorretagem;
+        const espEmbutido = saldoOps < 0 ? Math.abs(saldoOps) + baseSemIrrf : Math.abs(saldoOps) - baseSemIrrf;
+        const espSeparado = saldoOps < 0 ? Math.abs(saldoOps) + baseSemIrrf + irrfNota : Math.abs(saldoOps) - baseSemIrrf - irrfNota;
+        if (
+          (liquidoImpresso > 0 && Math.abs(espEmbutido - liquidoImpresso) <= 0.015 && Math.abs(espSeparado - liquidoImpresso) > 0.015) ||
+          (liquidoImpresso === 0 && Math.abs(totalCorretagem - irrfNota) <= 0.015)
+        ) {
+          totalCorretagem = Number(Math.max(0, totalCorretagem - irrfNota).toFixed(2));
+        }
+      }
+
       const taxasTotais = taxaCblcLiquida + totalBovespa + totalCorretagem;
+      const descontosTotais = taxasTotais + irrfNota;
+      const valorLiquidoNota = liquidoImpresso || (saldoOps < 0 ? Math.abs(saldoOps) + descontosTotais : Math.max(0, Math.abs(saldoOps) - descontosTotais));
       const avisosConferencia = [];
       avisosOperacoes.forEach(a => avisosConferencia.push(a));
       if (opcoesIgnoradas.length) avisosConferencia.push(`Operações com opções (prêmio) não são registradas pelo app e foram ignoradas: ${opcoesIgnoradas.join(', ')}. Os totais da nota incluem essas operações.`);
@@ -201,9 +231,9 @@ export function parseSinacorNote(text, fileName, base64Pdf) {
         avisosConferencia.push(`As operações lidas somam ${brl(Math.abs(saldoOps))}, mas a nota indica ${brl(valorLiquidoOperacoes)} em "Valor líquido das operações". Alguma operação pode não ter sido lida.`);
       }
       if (liquidoImpresso > 0) {
-        const esperado = saldoOps < 0 ? Math.abs(saldoOps) + taxasTotais : Math.abs(saldoOps) - taxasTotais;
+        const esperado = saldoOps < 0 ? Math.abs(saldoOps) + descontosTotais : Math.abs(saldoOps) - descontosTotais;
         if (Math.abs(esperado - liquidoImpresso) > 0.015) {
-          avisosConferencia.push(`Operações e taxas lidas resultam em ${brl(esperado)}, mas o "Líquido" impresso na nota é ${brl(liquidoImpresso)}. Verifique taxas ou outras despesas (ex.: IRRF).`);
+          avisosConferencia.push(`Operações, taxas e IRRF lidos resultam em ${brl(esperado)}, mas o "Líquido" impresso na nota é ${brl(liquidoImpresso)}. Verifique taxas ou IRRF.`);
         }
       }
       if (valorLiquidoOperacoes === 0 && liquidoImpresso === 0) {
@@ -238,15 +268,26 @@ export function parseSinacorNote(text, fileName, base64Pdf) {
         avisosConferencia.push('Corretora ainda não validada pelo app (testado com BB e BTG Pactual). Confira todos os valores.');
       }
 
-      // Rateio proporcional das taxas da nota para cada operação
+      // Rateio proporcional das taxas da nota para cada operação (e do IRRF somente entre vendas)
       const somaOperacoes = operacoesExtraidas.reduce((acc, op) => acc + op.valor_operacao, 0) || 1;
+      const vendasDaNota = operacoesExtraidas.filter(op => op.tipo_ordem === 'V');
+      const somaVendas = vendasDaNota.reduce((acc, op) => acc + op.valor_operacao, 0);
       const operacoesComRateio = operacoesExtraidas.map(op => {
         const peso = op.valor_operacao / somaOperacoes;
+        let irrfOp = 0;
+        if (irrfNota > 0) {
+          if (somaVendas > 0) {
+            irrfOp = op.tipo_ordem === 'V' ? Number((irrfNota * (op.valor_operacao / somaVendas)).toFixed(2)) : 0;
+          } else {
+            irrfOp = Number((irrfNota * peso).toFixed(2));
+          }
+        }
         return {
           ...op,
           taxa_cblc: Number((taxaCblcLiquida * peso).toFixed(2)),
           taxa_bovespa: Number((totalBovespa * peso).toFixed(2)),
-          taxa_corretagem: Number((totalCorretagem * peso).toFixed(2))
+          taxa_corretagem: Number((totalCorretagem * peso).toFixed(2)),
+          irrf: irrfOp
         };
       });
 
@@ -258,6 +299,15 @@ export function parseSinacorNote(text, fileName, base64Pdf) {
         }
       });
 
+      if (irrfNota > 0 && operacoesComRateio.length) {
+        const sobraIrrf = Number((irrfNota - operacoesComRateio.reduce((a, o) => a + (o.irrf || 0), 0)).toFixed(2));
+        if (sobraIrrf !== 0 && Math.abs(sobraIrrf) <= 0.05) {
+          const pool = somaVendas > 0 ? operacoesComRateio.filter(o => o.tipo_ordem === 'V') : operacoesComRateio;
+          const maiorVenda = pool.reduce((m, o) => (o.valor_operacao > m.valor_operacao ? o : m), pool[0]);
+          maiorVenda.irrf = Number((maiorVenda.irrf + sobraIrrf).toFixed(2));
+        }
+      }
+
       return {
         numero_controle: numeroControle,
         data_pregao: dataPregao,
@@ -266,6 +316,7 @@ export function parseSinacorNote(text, fileName, base64Pdf) {
         taxa_cblc: taxaCblcLiquida,
         taxa_bovespa: totalBovespa,
         taxa_corretagem: totalCorretagem,
+        irrf: irrfNota,
         valor_liquido_nota: valorLiquidoNota,
         nome_arquivo: fileName,
         arquivo_base64: base64Pdf,

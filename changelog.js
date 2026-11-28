@@ -3,9 +3,18 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.44',
-  build: 68,
+  version: '1.4.45',
+  build: 69,
   entries: [
+    {
+      version: '1.4.45',
+      date: '2026-11-28',
+      notes: [
+        'Banco de dados (schema v4): adicionada a coluna irrf (IRRF "dedo-duro") em notas_corretagem e operacoes com migração automática sem perda de dados e compatibilidade total com backups .lgp e Google Drive (v3 e v4).',
+        'Importação e inserção manual: extração automática da linha "I.R.R.F. s/ operações" nas notas SINACOR (com proteção contra duplicidade na corretagem e rateio apenas sobre vendas), campo editável na conferência pré-salvamento, novo campo na Inserção Manual e exibição nos detalhes da nota salva.',
+        'Relatório IRPF: abatimento automático do IRRF retido nas vendas contra o DARF devido dentro do mesmo ano-calendário (separando Operações Comuns e FIIs), cálculo do saldo restante para restituição no IRPF e inclusão da coluna IRRF no PDF e no Excel.'
+      ]
+    },
     {
       version: '1.4.44',
       date: '2026-11-28',

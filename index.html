@@ -909,8 +909,8 @@
               </div>
             </div>
 
-            <!-- Taxas com Calculadora -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+            <!-- Taxas e IRRF com Calculadora -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div>
                 <label class="block text-xs font-medium text-slate-400 mb-1">Taxas CBLC (Liq/Reg R$)</label>
                 <div class="flex gap-1.5">
@@ -969,6 +969,28 @@
                     <i data-lucide="calculator" class="w-4 h-4"></i>
                   </button>
                 </div>
+              </div>
+
+              <div>
+                <label for="manIrrf" class="block text-xs font-medium text-amber-300 mb-1">IRRF Dedo-duro (R$)</label>
+                <div class="flex gap-1.5">
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    id="manIrrf"
+                    value="0"
+                    class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3 py-2.5 text-sm font-mono text-white outline-none"
+                  />
+                  <button
+                    type="button"
+                    data-click="openCalculator" data-target="manIrrf" data-label="IRRF Dedo-duro (R$)"
+                    class="px-3 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 transition flex items-center justify-center"
+                  >
+                    <i data-lucide="calculator" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <p class="text-[10px] text-slate-500 mt-1">Opcional · imposto retido na fonte em vendas (0,005%).</p>
               </div>
             </div>
 

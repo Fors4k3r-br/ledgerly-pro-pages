@@ -194,6 +194,7 @@ export function renderStagingScreen() {
               Nr. Nota: ${note.numero_controle}
             </span>
             <span class="text-xs font-mono text-slate-300">Pregão: ${note.data_pregao}</span>
+            ${(Number(note.irrf) || 0) > 0 ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-mono text-[10px] font-bold">IRRF: ${formatMoney(note.irrf)}</span>` : ''}
           </div>
           <p class="text-xs text-slate-400 break-words">${escapeSavedNoteText(note.corretora_nome || 'Corretora não identificada')}</p>
         </div>
@@ -310,7 +311,7 @@ export function renderStagingScreen() {
               </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-slate-800/70">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-slate-800/70">
               <div>
                 <label class="block text-[11px] text-slate-400 mb-1">Taxas CBLC (Liq/Reg R$)</label>
                 <div class="flex gap-1">
@@ -373,6 +374,28 @@ export function renderStagingScreen() {
                   </button>
                 </div>
               </div>
+
+              <div>
+                <label class="block text-[11px] text-amber-300 mb-1">IRRF Dedo-duro (R$)</label>
+                <div class="flex gap-1">
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    id="stg-irrf-${nIdx}-${opIdx}"
+                    value="${Number(op.irrf) || 0}"
+                    data-change="updateStagedOpField" data-note-idx="${nIdx}" data-op-idx="${opIdx}" data-field="irrf" data-parse="float"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white"
+                  />
+                  <button
+                    type="button"
+                    data-click="openCalculator" data-target="stg-irrf-${nIdx}-${opIdx}" data-label="IRRF Dedo-duro (${escapeSavedNoteText(op.ticker)})"
+                    class="px-2 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+                  >
+                    <i data-lucide="calculator" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         `).join('')}
@@ -425,12 +448,13 @@ export async function commitStagedNotesToSQLite() {
       }
 
       const corretoraId = ensureCorretora(note.corretora_nome, note.corretora_cnpj);
+      const irrfNotaTotal = Number(note.operacoes.reduce((acc, op) => acc + Math.max(0, Number(op.irrf) || 0), 0).toFixed(2));
       db.run(
         `INSERT INTO notas_corretagem (
           numero_controle, data_pregao, valor_operacoes, total_cblc_bruto,
-          taxa_cblc, taxa_bovespa, taxa_corretagem, valor_liquido_nota,
+          taxa_cblc, taxa_bovespa, taxa_corretagem, irrf, valor_liquido_nota,
           nome_arquivo, arquivo_base64, criado_em, corretora_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           note.numero_controle,
           note.data_pregao,
@@ -439,6 +463,7 @@ export async function commitStagedNotesToSQLite() {
           note.taxa_cblc,
           note.taxa_bovespa,
           note.taxa_corretagem,
+          irrfNotaTotal,
           note.valor_liquido_nota,
           note.nome_arquivo,
           note.arquivo_base64,
@@ -455,8 +480,8 @@ export async function commitStagedNotesToSQLite() {
           `INSERT INTO operacoes (
             nota_id, numero_nota, data_operacao, ticker, especificacao,
             tipo_ordem, quantidade, preco_unitario, valor_operacao,
-            taxa_cblc, taxa_bovespa, taxa_corretagem, corretora_id
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            taxa_cblc, taxa_bovespa, taxa_corretagem, irrf, corretora_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             notaId,
             note.numero_controle,
@@ -470,6 +495,7 @@ export async function commitStagedNotesToSQLite() {
             Number(op.taxa_cblc) || 0,
             Number(op.taxa_bovespa) || 0,
             Number(op.taxa_corretagem) || 0,
+            Math.max(0, Number(op.irrf) || 0),
             corretoraId
           ]
         );
@@ -623,7 +649,7 @@ export function renderSavedNotesHistory() {
   const notes = total ? queryAll(`
     SELECT id, (SELECT nome FROM corretoras c WHERE c.id = notas_corretagem.corretora_id) AS corretora_nome, numero_controle, data_pregao, valor_liquido_nota,
            valor_operacoes, total_cblc_bruto, taxa_cblc,
-           taxa_bovespa, taxa_corretagem, nome_arquivo
+           taxa_bovespa, taxa_corretagem, COALESCE(irrf, 0) AS irrf, nome_arquivo
     FROM notas_corretagem
     ${where}
     ORDER BY id DESC
@@ -677,6 +703,7 @@ export function renderSavedNotesHistory() {
             <div><span class="block text-[11px] text-slate-500">Taxa CBLC</span><strong class="text-slate-200 font-mono">${formatMoney(n.taxa_cblc)}</strong></div>
             <div><span class="block text-[11px] text-slate-500">Taxa Bovespa</span><strong class="text-slate-200 font-mono">${formatMoney(n.taxa_bovespa)}</strong></div>
             <div><span class="block text-[11px] text-slate-500">Corretagem</span><strong class="text-slate-200 font-mono">${formatMoney(n.taxa_corretagem)}</strong></div>
+            <div><span class="block text-[11px] text-slate-500">IRRF (dedo-duro)</span><strong class="${(Number(n.irrf) || 0) > 0 ? 'text-amber-300' : 'text-slate-200'} font-mono">${formatMoney(n.irrf || 0)}</strong></div>
           </div>
         </details>
       </div>
@@ -728,6 +755,7 @@ export async function saveManualOperation(event) {
   const taxaCblc = parseFloat(document.getElementById('manTaxaCblc').value) || 0;
   const taxaBovespa = parseFloat(document.getElementById('manTaxaBovespa').value) || 0;
   const taxaCorretagem = parseFloat(document.getElementById('manTaxaCorretagem').value) || 0;
+  const irrf = Math.max(0, parseFloat(document.getElementById('manIrrf')?.value) || 0);
 
   if (!ticker || quantidade <= 0 || precoUnitario <= 0) {
     showToast('Preencha Ticker, Quantidade e Valor Unitário corretamente.', 'error');
@@ -753,8 +781,8 @@ export async function saveManualOperation(event) {
     `INSERT INTO operacoes (
       nota_id, numero_nota, data_operacao, ticker, especificacao,
       tipo_ordem, quantidade, preco_unitario, valor_operacao,
-      taxa_cblc, taxa_bovespa, taxa_corretagem, corretora_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      taxa_cblc, taxa_bovespa, taxa_corretagem, irrf, corretora_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       null,
       numNota,
@@ -768,6 +796,7 @@ export async function saveManualOperation(event) {
       taxaCblc,
       taxaBovespa,
       taxaCorretagem,
+      irrf,
       corretoraId
     ]
   );

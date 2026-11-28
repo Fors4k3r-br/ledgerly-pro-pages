@@ -46,7 +46,7 @@ function buildReportDataset(year) {
   const ops = queryAll(`
     SELECT o.id, o.data_operacao, o.ticker, o.especificacao, o.tipo_ordem,
            o.quantidade, o.preco_unitario, o.valor_operacao,
-           o.taxa_cblc, o.taxa_bovespa, o.taxa_corretagem, o.corretora_id,
+           o.taxa_cblc, o.taxa_bovespa, o.taxa_corretagem, COALESCE(o.irrf, 0) AS irrf, o.corretora_id,
            c.nome AS corretora_nome, c.cnpj AS corretora_cnpj
     FROM operacoes o
     LEFT JOIN corretoras c ON c.id = o.corretora_id
@@ -344,11 +344,17 @@ function renderReportApuracao(d) {
           ${hasEtfBdr ? kv('Vendas ETFs / BDRs (bruto)', reportBRL(m.etfBdrVendasBrutas)) : ''}
           ${hasEtfBdr ? kv('Resultado ETFs / BDRs', reportSignedBRL(m.etfBdrResultado), m.etfBdrResultado >= 0 ? 'text-emerald-400' : 'text-rose-400') : ''}
           ${m.prejuizoCompensadoComuns > 0 ? kv('Prejuízo compensado (comuns)', `−${reportBRL(m.prejuizoCompensadoComuns)}`, 'text-indigo-300') : ''}
-          ${m.darfComuns > 0 ? kv('IR Operações Comuns (15%)', reportBRL(m.darfComuns), 'text-rose-300 font-bold') : ''}
+          ${m.darfComunsBruto > 0 ? kv('IR Operações Comuns (15%)', reportBRL(m.darfComunsBruto), m.irrfCompensadoComuns > 0 ? 'text-slate-200' : 'text-rose-300 font-bold') : ''}
+          ${m.irrfComuns > 0 ? kv('IRRF retido (comuns)', reportBRL(m.irrfComuns), 'text-amber-300') : ''}
+          ${m.irrfCompensadoComuns > 0 ? kv('IRRF abatido (comuns)', `−${reportBRL(m.irrfCompensadoComuns)}`, 'text-emerald-400') : ''}
+          ${m.irrfCompensadoComuns > 0 ? kv('DARF líquido Comuns', reportBRL(m.darfComuns), m.darfComuns > 0 ? 'text-rose-300 font-bold' : 'text-emerald-400 font-bold') : ''}
           ${hasFii ? kv('Vendas FIIs / FIAGRO (bruto)', reportBRL(m.fiiVendasBrutas)) : ''}
           ${hasFii ? kv('Resultado FIIs / FIAGRO', reportSignedBRL(m.fiiResultado), m.fiiResultado >= 0 ? 'text-emerald-400' : 'text-rose-400') : ''}
           ${m.prejuizoCompensadoFii > 0 ? kv('Prejuízo compensado (FIIs)', `−${reportBRL(m.prejuizoCompensadoFii)}`, 'text-indigo-300') : ''}
-          ${m.darfFii > 0 ? kv('IR FIIs / FIAGRO (20%)', reportBRL(m.darfFii), 'text-rose-300 font-bold') : ''}
+          ${m.darfFiiBruto > 0 ? kv('IR FIIs / FIAGRO (20%)', reportBRL(m.darfFiiBruto), m.irrfCompensadoFii > 0 ? 'text-slate-200' : 'text-rose-300 font-bold') : ''}
+          ${m.irrfFii > 0 ? kv('IRRF retido (FIIs)', reportBRL(m.irrfFii), 'text-amber-300') : ''}
+          ${m.irrfCompensadoFii > 0 ? kv('IRRF abatido (FIIs)', `−${reportBRL(m.irrfCompensadoFii)}`, 'text-emerald-400') : ''}
+          ${m.irrfCompensadoFii > 0 ? kv('DARF líquido FIIs', reportBRL(m.darfFii), m.darfFii > 0 ? 'text-rose-300 font-bold' : 'text-emerald-400 font-bold') : ''}
           ${m.prejuizoRestanteComuns > 0 ? kv('Prejuízo a carregar (comuns)', reportBRL(m.prejuizoRestanteComuns), 'text-amber-300') : ''}
           ${m.prejuizoRestanteFii > 0 ? kv('Prejuízo a carregar (FIIs)', reportBRL(m.prejuizoRestanteFii), 'text-amber-300') : ''}
         </dl>
@@ -360,19 +366,30 @@ function renderReportApuracao(d) {
       </article>`;
   }).join('') : reportEmpty(`Nenhuma venda registrada em ${d.year}. Sem apuração mensal de DARF.`);
 
+  const irrfBox = d.totals.irrfVendasAno > 0 ? `
+    <div class="glass-card rounded-2xl p-3.5 space-y-2 border border-amber-500/30">
+      <h3 class="text-xs font-bold text-amber-300">IRRF "dedo-duro" em vendas (${d.year})</h3>
+      <dl class="rounded-xl bg-slate-950/80 border border-slate-800/80 px-3 divide-y divide-slate-800/70">
+        <div class="flex items-baseline justify-between gap-2 py-2 text-[11px]"><dt class="text-slate-400">Retido na fonte no ano</dt><dd class="font-mono text-amber-300 font-bold whitespace-nowrap">${reportBRL(d.totals.irrfVendasAno)}</dd></div>
+        <div class="flex items-baseline justify-between gap-2 py-2 text-[11px]"><dt class="text-slate-400">Abatido do DARF no ano</dt><dd class="font-mono text-emerald-400 font-bold whitespace-nowrap">${reportBRL(d.totals.irrfCompensadoAno)}</dd></div>
+        <div class="flex items-baseline justify-between gap-2 py-2 text-[11px]"><dt class="text-slate-400">Saldo p/ restituição no IRPF</dt><dd class="font-mono text-white font-bold whitespace-nowrap">${reportBRL(d.totals.irrfSaldoRestituirAno)}</dd></div>
+      </dl>
+    </div>` : '';
+
   return `
     <div class="grid grid-cols-2 gap-2">
-      ${reportSummaryCard('DARF estimado no ano', reportBRL(d.totals.darfAno), `Comuns ${reportBRL(d.totals.darfComuns)} · FIIs ${reportBRL(d.totals.darfFii)}`, d.totals.darfAno > 0 ? 'text-rose-300' : 'text-emerald-400')}
+      ${reportSummaryCard('DARF estimado no ano', reportBRL(d.totals.darfAno), d.totals.irrfCompensadoAno > 0 ? `Já abatido ${reportBRL(d.totals.irrfCompensadoAno)} de IRRF` : `Comuns ${reportBRL(d.totals.darfComuns)} · FIIs ${reportBRL(d.totals.darfFii)}`, d.totals.darfAno > 0 ? 'text-rose-300' : 'text-emerald-400')}
       ${reportSummaryCard('Lucro isento ações', reportBRL(d.totals.lucroIsentoAcoes), 'Vendas ≤ R$ 20 mil/mês', 'text-emerald-400')}
     </div>
     ${carryBox}
+    ${irrfBox}
     <div class="flex items-center justify-between gap-2 pt-1">
       <h2 class="text-sm font-bold text-white">Apuração mensal de vendas</h2>
       <span class="text-[10px] text-slate-500">${months.length} ${months.length === 1 ? 'mês com venda' : 'meses com venda'}</span>
     </div>
     ${monthsHtml}
     <p class="text-[10px] leading-relaxed text-slate-500">
-      Cálculo auxiliar para swing trade (15% em Operações Comuns com isenção para vendas de ações até R$ 20.000/mês; 20% em FIIs/FIAGRO sem isenção). Não deduz IRRF ("dedo-duro") automaticamente nem separa Day Trade; confirme antes de emitir o DARF (código 6015).
+      Cálculo auxiliar para swing trade (15% em Operações Comuns com isenção para vendas de ações até R$ 20.000/mês; 20% em FIIs/FIAGRO sem isenção). Quando informado nas notas ou lançamentos manuais, o IRRF ("dedo-duro") retido nas vendas é abatido automaticamente do DARF dentro do mesmo ano-calendário (eventual saldo não compensado ao fim do ano pode ser informado em Imposto Pago/Retido no IRPF). Não separa Day Trade; confirme antes de emitir o DARF (código 6015).
     </p>`;
 }
 
@@ -401,6 +418,7 @@ function renderReportOperations(d) {
           <div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]"><dt class="text-slate-400">Compras</dt><dd class="font-mono text-slate-200">${reportBRL(x.compras)}</dd></div>
           <div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]"><dt class="text-slate-400">Vendas líquidas</dt><dd class="font-mono text-slate-200">${reportBRL(x.vendas)}</dd></div>
           <div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]"><dt class="text-slate-400">Taxas</dt><dd class="font-mono text-slate-200">${reportBRL(x.taxas)}</dd></div>
+          ${(x.irrf || 0) > 0 ? `<div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]"><dt class="text-slate-400">IRRF (dedo-duro)</dt><dd class="font-mono text-amber-300">${reportBRL(x.irrf)}</dd></div>` : ''}
           <div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]"><dt class="text-slate-400">Resultado em vendas</dt><dd class="font-mono font-bold ${x.resultado >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${reportSignedBRL(x.resultado)}</dd></div>
         </dl>
       </article>`).join('') : reportEmpty('Nenhuma operação registrada no ano selecionado.')}`;
@@ -488,21 +506,21 @@ export function exportReportsExcel() {
   ];
 
   const apuracao = [
-    ['Mês', 'Vendas Ações (bruto)', 'Isenção R$ 20 mil', 'Lucro Isento Ações (Cód. 20)', 'Resultado Ações', 'Vendas ETFs/BDRs (bruto)', 'Resultado ETFs/BDRs', 'Prej. Acum. Comuns (fim mês)', 'DARF Comuns (15%)', 'Vendas FIIs (bruto)', 'Resultado FIIs', 'Prej. Acum. FIIs (fim mês)', 'DARF FIIs (20%)', 'DARF Total (Cód. 6015)', 'Aviso Day Trade'],
+    ['Mês', 'Vendas Ações (bruto)', 'Isenção R$ 20 mil', 'Lucro Isento Ações (Cód. 20)', 'Resultado Ações', 'Vendas ETFs/BDRs (bruto)', 'Resultado ETFs/BDRs', 'Prej. Acum. Comuns (fim mês)', 'IRRF Comuns', 'DARF Comuns (15% líq.)', 'Vendas FIIs (bruto)', 'Resultado FIIs', 'Prej. Acum. FIIs (fim mês)', 'IRRF FIIs', 'DARF FIIs (20% líq.)', 'IRRF Abatido (mês)', 'DARF Total Líq. (Cód. 6015)', 'Aviso Day Trade'],
     ...d.monthlyApuracao.map(m => [
       m.monthLabel, m.acoesVendasBrutas, m.isAcoesIsento ? 'Sim' : (m.acimaLimite20k ? 'Não (> 20k)' : '—'),
       m.lucroIsentoAcoes, m.acoesResultado, m.etfBdrVendasBrutas, m.etfBdrResultado,
-      m.prejuizoRestanteComuns, m.darfComuns, m.fiiVendasBrutas, m.fiiResultado,
-      m.prejuizoRestanteFii, m.darfFii, m.darfTotal,
+      m.prejuizoRestanteComuns, m.irrfComuns, m.darfComuns, m.fiiVendasBrutas, m.fiiResultado,
+      m.prejuizoRestanteFii, m.irrfFii, m.darfFii, m.irrfCompensadoMes, m.darfTotal,
       m.dayTradeTickers.length ? m.dayTradeTickers.join(', ') : ''
     ])
   ];
 
   const operations = [
-    ['Data', 'Tipo', 'Ativo', 'Categoria', 'Corretora', 'Quantidade', 'Valor bruto', 'Taxas', 'Resultado estimado da venda'],
+    ['Data', 'Tipo', 'Ativo', 'Categoria', 'Corretora', 'Quantidade', 'Valor bruto', 'Taxas', 'IRRF (dedo-duro)', 'Resultado estimado da venda'],
     ...d.operations.map(x => [
       x.data, x.tipo, x.ticker, x.categoria, x.corretora || '',
-      x.quantidade, x.valor, x.taxas, x.resultado === null ? '' : x.resultado
+      x.quantidade, x.valor, x.taxas, x.irrf || 0, x.resultado === null ? '' : x.resultado
     ])
   ];
 

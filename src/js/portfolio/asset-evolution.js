@@ -137,6 +137,7 @@ export function buildAssetEvolutionData({
       valorOperacao: valorOp,
       valorEfetivo,
       taxas: taxasOp,
+      irrf: Math.max(0, Number(op.irrf) || 0),
       pmAntes,
       pmDepois: precoMedio,
       qtdAntes,

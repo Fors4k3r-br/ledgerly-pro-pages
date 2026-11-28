@@ -3,7 +3,7 @@
 import { openDb } from '../security/encryption.js';
 import { SQL, db, setDb, dailyDb, setDailyDb, setStagedNotesQueue } from './state.js';
 import { refreshAllViews } from './events.js';
-import { createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, setSetting, updateDatabaseStats } from './database.js';
+import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, setSetting, updateDatabaseStats } from './database.js';
 import { renderStagingScreen } from '../notes/notes-manager.js';
 import { renderOnboarding } from '../portfolio/positions.js';
 import { updateSecurityUIState } from '../security/lock-screen.js';
@@ -118,7 +118,7 @@ export async function handleRestoreSQLiteFile(event) {
     let restored=false;
     try {
       const pair=await unpackSyncPackage(new Uint8Array(await file.arrayBuffer()));
-      if (pair.manifest.central.schemaVersion!==3 || pair.manifest.daily.schemaVersion!==1) throw new Error('O backup usa versões de schema incompatíveis.');
+      if (pair.manifest.central.schemaVersion < LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION || pair.manifest.central.schemaVersion > LEDGERLY_SCHEMA_VERSION || pair.manifest.daily.schemaVersion !== 1) throw new Error('O backup usa versões de schema incompatíveis.');
       nextCentral=new SQL.Database(pair.central); nextDaily=new SQL.Database(pair.daily);
       validateDatabasePair(nextCentral,nextDaily);
       const localBiometricId=getSetting('biometrics_cred_id');
