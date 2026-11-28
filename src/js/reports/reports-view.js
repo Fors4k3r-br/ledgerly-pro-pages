@@ -2,9 +2,10 @@
 // Apuração Mensal (isenção R$ 20 mil, prejuízo acumulado e DARF), Operações e exportação PDF/Excel.
 
 import { makeSheetXml, zipStore } from './excel-export.js';
+import { buildIrpfPdfBlob } from './pdf-export.js';
 import { buildIrpfReportDataset } from './irpf.js';
 import { db } from '../core/state.js';
-import { PROV_TIPOS, escapeSavedNoteText, isoToBR, toISODate } from '../core/utils.js';
+import { PROV_TIPOS, escapeSavedNoteText, toISODate } from '../core/utils.js';
 import { queryAll } from '../core/database.js';
 import { showToast } from '../ui/navigation.js';
 
@@ -440,77 +441,25 @@ function getReportExportData() {
 }
 
 // =========================================================================
-// EXPORTAÇÃO PDF (A4 Paisagem com Bens/Discriminação, Fichas, Apuração e Operações)
+// EXPORTAÇÃO PDF (geração binária direta em memória — sem pop-up / window.print)
 // =========================================================================
 export function exportReportsPDF() {
-  const d = getReportExportData();
-  const win = window.open('', '_blank');
-  if (!win) {
-    showToast('O navegador bloqueou a janela de impressão. Permita pop-ups para exportar o PDF.', 'error');
-    return;
+  try {
+    const d = getReportExportData();
+    const blob = buildIrpfPdfBlob(d);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Ledgerly_IRPF_${d.year}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showToast('Relatório PDF gerado com sucesso.', 'success');
+  } catch (err) {
+    console.error('Erro ao gerar relatório PDF:', err);
+    showToast('Não foi possível gerar o arquivo PDF.', 'error');
   }
-  const money = v => reportBRL(v);
-  const esc = escapeSavedNoteText;
-
-  const bensRows = d.bensEDireitos.map(x => `
-    <tr>
-      <td><strong>${esc(x.ticker)}</strong></td>
-      <td>${esc(x.fiscal.grupoCodigo)} (${esc(x.fiscal.categoria)})</td>
-      <td class="num">${reportQty(x.prevQty)}</td>
-      <td class="num">${money(x.prevCost)}</td>
-      <td class="num">${reportQty(x.nowQty)}</td>
-      <td class="num">${money(x.nowCost)}</td>
-      <td>${esc(x.discriminacao)}</td>
-    </tr>`).join('');
-
-  const apuracaoRows = d.monthlyApuracao.map(m => `
-    <tr>
-      <td>${esc(m.monthLabel)}</td>
-      <td class="num">${money(m.acoesVendasBrutas)}</td>
-      <td>${m.isAcoesIsento ? 'Isento ≤ 20k' : m.acimaLimite20k ? 'Tributável > 20k' : '—'}</td>
-      <td class="num">${money(m.acoesResultado)}</td>
-      <td class="num">${money(m.etfBdrResultado)}</td>
-      <td class="num">${money(m.darfComuns)}</td>
-      <td class="num">${money(m.fiiResultado)}</td>
-      <td class="num">${money(m.darfFii)}</td>
-      <td class="num"><strong>${money(m.darfTotal)}</strong></td>
-    </tr>`).join('');
-
-  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ledgerly Pro — Relatório IRPF ${d.year}</title><style>body{font:11px Arial,sans-serif;color:#172033;margin:20px}h1{font-size:19px;margin:0 0 4px}h2{font-size:14px;margin:20px 0 6px}p{line-height:1.45;margin:4px 0 8px}.muted{color:#596579;font-size:10px}@page{size:A4 landscape}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{border:1px solid #d7dce5;padding:5px 6px;text-align:left;font-size:10px;vertical-align:top}th{background:#eef1f6}.num{text-align:right;white-space:nowrap}.note{background:#f5f6f8;padding:10px;border-left:3px solid #d39b32}@media print{body{margin:10mm}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body>
-    <h1>Ledgerly Pro — Relatório Auxiliar para IRPF</h1>
-    <p>Ano-calendário ${d.year} · Exercício ${d.year + 1}</p>
-
-    <h2>1. Bens e Direitos — custo de aquisição e discriminação</h2>
-    <p>Custo total em 31/12/${d.prevYear}: <strong>${money(d.totals.custoAnterior)}</strong> · Custo total em 31/12/${d.year}: <strong>${money(d.totals.custoAtual)}</strong></p>
-    <table><thead><tr><th>Ativo</th><th>Grupo/Cód.</th><th class="num">Qtd. ${d.prevYear}</th><th class="num">Custo 31/12/${d.prevYear}</th><th class="num">Qtd. ${d.year}</th><th class="num">Custo 31/12/${d.year}</th><th>Discriminação sugerida</th></tr></thead>
-    <tbody>${bensRows || '<tr><td colspan="7">Nenhuma posição encontrada.</td></tr>'}</tbody></table>
-
-    <h2>2. Rendimentos — por ficha da Receita Federal</h2>
-    <p>Isentos (Dividendos/Rend.): <strong>${money(d.totals.isentosProventos)}</strong> · Lucro isento ações (Cód. 20): <strong>${money(d.totals.lucroIsentoAcoes)}</strong> · Tributação Exclusiva (JCP líq.): <strong>${money(d.totals.jcpLiquido)}</strong> (IR retido: ${money(d.totals.jcpIr)})</p>
-    <table><thead><tr><th>Ficha RFB</th><th>Cód.</th><th>Ativo</th><th>Tipo</th><th>Pagamento</th><th class="num">Bruto</th><th class="num">IR Retido</th><th class="num">Líquido</th></tr></thead>
-    <tbody>${d.rendimentos.length ? d.rendimentos.map(x => `<tr><td>${esc(x.ficha.fichaLabel)}</td><td>${esc(x.ficha.codigoRFB)}</td><td>${esc(x.ticker)}</td><td>${esc(x.tipoLabel)}</td><td>${esc(isoToBR(x.data_pagamento))}</td><td class="num">${money(x.valor_bruto)}</td><td class="num">${money(x.imposto)}</td><td class="num">${money(x.valor_liquido)}</td></tr>`).join('') : '<tr><td colspan="8">Nenhum provento registrado no ano.</td></tr>'}</tbody></table>
-
-    <h2>3. Apuração Mensal de Vendas e DARF (Swing Trade)</h2>
-    <p>DARF estimado no ano: <strong>${money(d.totals.darfAno)}</strong> · Prejuízo acumulado ao fim de ${d.year}: Comuns <strong>${money(d.lossCarryEndOfYear.comuns)}</strong> · FIIs <strong>${money(d.lossCarryEndOfYear.fii)}</strong></p>
-    <table><thead><tr><th>Mês</th><th class="num">Vendas Ações</th><th>Isenção 20k</th><th class="num">Result. Ações</th><th class="num">Result. ETF/BDR</th><th class="num">DARF 15%</th><th class="num">Result. FIIs</th><th class="num">DARF 20%</th><th class="num">DARF Total</th></tr></thead>
-    <tbody>${apuracaoRows || '<tr><td colspan="9">Nenhuma venda registrada no ano.</td></tr>'}</tbody></table>
-
-    <h2>4. Operações do ano</h2>
-    <p>Vendas líquidas registradas: <strong>${money(d.totals.vendas)}</strong> · Resultado estimado: <strong>${money(d.totals.resultado)}</strong></p>
-    <table><thead><tr><th>Data</th><th>Tipo</th><th>Ativo</th><th>Categoria</th><th>Corretora</th><th class="num">Quantidade</th><th class="num">Valor bruto</th><th class="num">Taxas</th><th class="num">Resultado venda</th></tr></thead>
-    <tbody>${d.operations.length ? d.operations.map(x => `<tr><td>${esc(isoToBR(x.data))}</td><td>${esc(x.tipo)}</td><td>${esc(x.ticker)}</td><td>${esc(x.categoria)}</td><td>${esc(x.corretora || '—')}</td><td class="num">${reportQty(x.quantidade)}</td><td class="num">${money(x.valor)}</td><td class="num">${money(x.taxas)}</td><td class="num">${x.resultado === null ? '—' : money(x.resultado)}</td></tr>`).join('') : '<tr><td colspan="9">Nenhuma operação registrada no ano.</td></tr>'}</tbody></table>
-
-    <p class="note">Relatório auxiliar baseado nos lançamentos cadastrados no Ledgerly Pro. Não substitui a declaração oficial nem o informe de rendimentos das corretoras. Confira CNPJ, eventos societários, IRRF e eventuais operações de Day Trade antes de transmitir a declaração ou emitir DARF.</p>
-    <p class="muted">Gerado em ${new Date().toLocaleString('pt-BR')}.</p>
-  </body></html>`;
-
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  setTimeout(() => {
-    try { win.focus(); win.print(); }
-    catch (_) { showToast('Não foi possível abrir a impressão neste navegador.', 'error'); }
-  }, 350);
 }
 
 // =========================================================================
