@@ -10,6 +10,7 @@ import { renderProventos } from '../dividends/proventos.js';
 import { renderReports } from '../reports/reports-view.js';
 import { renderAuditView } from '../portfolio/audit-view.js';
 import { refreshAssetEvolutionIfOpen } from '../portfolio/asset-evolution-view.js';
+import { refreshHealthViewIfOpen } from '../portfolio/health-view.js';
 import { updateSecurityUIState } from '../security/lock-screen.js';
 import { renderThemeCard } from '../ui/navigation.js';
 
@@ -29,6 +30,7 @@ export function runRefreshAllViews() {
     renderAuditView();
   }
   refreshAssetEvolutionIfOpen();
+  refreshHealthViewIfOpen();
   updateDatabaseStats();
   updateSecurityUIState();
   lucide.createIcons();
