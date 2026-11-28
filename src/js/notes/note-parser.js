@@ -75,12 +75,21 @@ export function parseSinacorNote(text, fileName, base64Pdf) {
 
       // Extrai I.R.R.F. s/ operações ("dedo-duro") sem confundir com o valor da base de cálculo
       const extrairIrrfNota = () => {
-        const comBase = normalized.match(new RegExp('I\.?\s*R\.?\s*R\.?\s*F\.?\s*s\/\s*opera[cç][oõ]es[^\d]*?base\s*(?:R\$\s*)?' + NUM + '\s+(?:[DC]\s+)?' + NUM, 'i'));
+        const comBase = normalized.match(/I\.?\s*R\.?\s*R\.?\s*F\.?\s*s\/\s*opera[cç][oõ]es[^\d]*?base\s*(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})\s+(?:[DC]\s+)?(\d{1,3}(?:\.\d{3})*,\d{2})/i);
         if (comBase) return parseBrFloat(comBase[2]);
-        const antesIrrf = normalized.match(new RegExp(NUM + '\s+I\.?\s*R\.?\s*R\.?\s*F\.?\s*s\/\s*opera[cç][oõ]es', 'i'));
-        if (antesIrrf) return parseBrFloat(antesIrrf[1]);
-        const semBase = normalized.match(new RegExp('I\.?\s*R\.?\s*R\.?\s*F\.?\s*s\/\s*opera[cç][oõ]es\s+(?:[DC]\s+)?' + NUM, 'i'));
-        if (semBase) return parseBrFloat(semBase[1]);
+        const rxAntes = /(\d{1,3}(?:\.\d{3})*,\d{2})\s+(?:[DC]\s+)?I\.?\s*R\.?\s*R\.?\s*F\.?\s*s\/\s*opera[cç][oõ]es/i;
+        const rxDepois = /I\.?\s*R\.?\s*R\.?\s*F\.?\s*s\/\s*opera[cç][oõ]es\s+(?:[DC]\s+)?(\d{1,3}(?:\.\d{3})*,\d{2})/i;
+        if (valorAntes) {
+          const antesIrrf = normalized.match(rxAntes);
+          if (antesIrrf) return parseBrFloat(antesIrrf[1]);
+          const semBase = normalized.match(rxDepois);
+          if (semBase) return parseBrFloat(semBase[1]);
+        } else {
+          const semBase = normalized.match(rxDepois);
+          if (semBase) return parseBrFloat(semBase[1]);
+          const antesIrrf = normalized.match(rxAntes);
+          if (antesIrrf) return parseBrFloat(antesIrrf[1]);
+        }
         return 0;
       };
       let irrfNota = extrairIrrfNota();
