@@ -62,6 +62,10 @@ import {
   updateTickerQuote
 } from '../portfolio/positions.js';
 import {
+  setHealthRange,
+  setHealthSubTab
+} from '../portfolio/health-view.js';
+import {
   onAssetEvoTickerChange,
   openAssetEvolution,
   setAssetEvoMode,
@@ -208,6 +212,10 @@ const CLICK_ACTIONS = {
   setAssetEvoMode: el => setAssetEvoMode(el.dataset.arg),
   setAssetEvoRange: el => setAssetEvoRange(el.dataset.arg),
   setAssetEvoTimelineFilter: el => setAssetEvoTimelineFilter(el.dataset.arg),
+
+  // Painel de desempenho e saúde
+  setHealthSubTab: el => setHealthSubTab(el.dataset.arg),
+  setHealthRange: el => setHealthRange(el.dataset.arg),
 
   // Conferência da carteira
   setAuditSubView: el => setAuditSubView(el.dataset.arg),
