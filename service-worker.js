@@ -35,6 +35,7 @@ const CORE_SHELL = [
   "./src/js/portfolio/audit.js",
   "./src/js/portfolio/audit-view.js",
   "./src/js/notes/notes-manager.js",
+  "./src/js/reports/irpf.js",
   "./src/js/reports/reports-view.js",
   "./src/js/dividends/calendar.js",
   "./src/js/dividends/proventos.js",

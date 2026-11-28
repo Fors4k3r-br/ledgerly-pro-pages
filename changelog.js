@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.42',
-  build: 66,
+  version: '1.4.43',
+  build: 67,
   entries: [
+    {
+      version: '1.4.43',
+      date: '2026-11-28',
+      notes: [
+        'IRPF aprimorado — Bens e Direitos: classificação automática por Grupo e Código da Receita Federal (Ações 03/01, FIIs 07/03, ETFs 07/09, BDRs 04/04) com texto padrão de Discriminação pronto para copiar em 1 toque (individual ou tudo).',
+        'IRPF aprimorado — Apuração mensal e Fichas: nova sub-aba de Apuração mensal com controle da isenção de R$ 20 mil em ações, compensação de prejuízo acumulado (separando Operações Comuns 15% e FIIs 20%), alerta de Day Trade e estimativa de DARF (Cód. 6015); Rendimentos separados em Isentos (Cód. 09/26/20) e Tributação Exclusiva (JCP Cód. 10), refletidos também no PDF e Excel (4 abas).'
+      ]
+    },
     {
       version: '1.4.42',
       date: '2026-11-28',

@@ -365,13 +365,14 @@
         </select>
         <div class="grid grid-cols-2 gap-2">
           <button type="button" data-click="exportReportsPDF" class="flex items-center justify-center gap-2 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-200 py-3 px-2 text-xs font-bold"><i data-lucide="file-text" class="w-4 h-4"></i>Exportar PDF</button>
-          <button type="button" data-click="exportReportsExcel" class="flex items-center justify-center gap-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 py-3 px-2 text-xs font-bold"><i data-lucide="sheet" class="w-4 h-4"></i>Exportar Excel</button>
+          <button type="button" data-click="exportReportsExcel" class="flex items-center justify-center gap-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 py-3 px-2 text-xs font-bold"><i data-lucide="sheet" class="w-4 h-4"></i>Exportar Excel</button>
         </div>
       </div>
-      <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Tipo de relatório">
-        <button id="reportTab-irpf" type="button" data-click="setReportView" data-arg="irpf" class="rounded-xl py-2.5 px-1 text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">IRPF</button>
-        <button id="reportTab-rendimentos" type="button" data-click="setReportView" data-arg="rendimentos" class="rounded-xl py-2.5 px-1 text-[11px] font-semibold bg-slate-900 text-slate-400 border border-slate-800">Rendimentos</button>
-        <button id="reportTab-operacoes" type="button" data-click="setReportView" data-arg="operacoes" class="rounded-xl py-2.5 px-1 text-[11px] font-semibold bg-slate-900 text-slate-400 border border-slate-800">Operações</button>
+      <div class="grid grid-cols-2 gap-1.5" role="group" aria-label="Tipo de relatório">
+        <button id="reportTab-irpf" type="button" data-click="setReportView" data-arg="irpf" class="rounded-xl py-2.5 px-2 text-xs font-bold border transition bg-emerald-500/15 text-emerald-300 border-emerald-500/30">Bens e Direitos</button>
+        <button id="reportTab-rendimentos" type="button" data-click="setReportView" data-arg="rendimentos" class="rounded-xl py-2.5 px-2 text-xs font-bold border transition bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-800/70">Rendimentos</button>
+        <button id="reportTab-apuracao" type="button" data-click="setReportView" data-arg="apuracao" class="rounded-xl py-2.5 px-2 text-xs font-bold border transition bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-800/70">Apuração mensal</button>
+        <button id="reportTab-operacoes" type="button" data-click="setReportView" data-arg="operacoes" class="rounded-xl py-2.5 px-2 text-xs font-bold border transition bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-800/70">Operações</button>
       </div>
       <div id="reportsContent" class="space-y-3" aria-live="polite"></div>
       <div class="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-3 space-y-1">
