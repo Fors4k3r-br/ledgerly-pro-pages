@@ -2,7 +2,7 @@
 
 import { deriveSyncKey, openDb, sealDb } from '../security/encryption.js';
 import { clearLocalVault, isLocalVaultActive, restoreLocalVault, suspendLocalVault, syncVaultBiometrics } from '../security/local-vault.js';
-import { SQL, db, setDb, dailyDb, setDailyDb, setStagedNotesQueue } from './state.js';
+import { SQL, db, setDb, dailyDb, setDailyDb, isAppExited, setStagedNotesQueue } from './state.js';
 import { refreshAllViews } from './events.js';
 import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, setSetting, updateDatabaseStats, waitForPendingPersist } from './database.js';
 import { renderStagingScreen } from '../notes/notes-manager.js';
@@ -121,24 +121,32 @@ export async function requestRestoreDatabase() {
 }
 
 async function restoreDatabaseFromDrive() {
+  if (isAppExited || !db || !dailyDb) return;
   try {
     if (!navigator.onLine) throw new Error('Conecte-se à internet para restaurar o backup do Google Drive.');
     setPrefetched(null);
     const token = await getToken('interactive');
+    if (isAppExited || !db || !dailyDb) return;
     const remote = await driveFind(token);
+    if (isAppExited || !db || !dailyDb) return;
     if (!remote) throw new Error('Nenhum backup Ledgerly foi encontrado no Google Drive.');
     const keyResult = await ensureKey(remote, token);
+    if (isAppExited || !db || !dailyDb) return;
     if (keyResult.remoteDeleted) throw new Error('O backup da nuvem foi removido durante a redefinição da senha. Nenhum dado foi restaurado.');
     const bytes = (prefetched && prefetched.rev === (remote.appProperties || {}).rev)
       ? prefetched.bytes : await openDb(await driveDownload(remote.id, token), keyResult.kd.key);
+    if (isAppExited || !db || !dailyDb) return;
     openConfirmDialog({ title: 'Confirmar restauração da nuvem',
       message: 'O backup criptografado foi descriptografado. A carteira e o histórico atuais deste aparelho serão substituídos pelos dados do Google Drive.',
       requirePin: Boolean(getSetting('security_pin_hash')),
       onConfirm: async () => {
+        if (isAppExited || !db || !dailyDb) return;
         try {
-          await applyRemoteDb(bytes);
+          const applied = await applyRemoteDb(bytes);
+          if (!applied || isAppExited || !db || !dailyDb) return;
           const rev = (remote.appProperties || {}).rev || null;
           const localHash = await hashCurrentPair();
+          if (isAppExited) return;
           saveSyncState({ connected: true, needsLogin: false, fileId: remote.id, baseRev: rev, syncedHash: localHash,
             localChangedAt: (remote.appProperties || {}).ts || remote.modifiedTime || new Date().toISOString(), lastSync: new Date().toISOString(),
             hasLocalUserChanges: false, recoveredFromEmptyIdb: false });
@@ -147,13 +155,15 @@ async function restoreDatabaseFromDrive() {
           showToast('Conjunto central.db + daily.db restaurado do Google Drive.', 'success');
           try { await driveDeleteExtras(token, remote.id); } catch (cleanupError) { console.warn('Não foi possível remover backups duplicados do Drive:', cleanupError); showToast('Restauração concluída, mas não foi possível remover todas as cópias duplicadas da nuvem.', 'info'); }
         } catch (restoreError) {
-          console.error('Falha ao aplicar backup do Google Drive:', restoreError);
-          showToast('Falha ao restaurar da nuvem: ' + ((restoreError && restoreError.message) || restoreError), 'error');
+          if (!isAppExited) {
+            console.error('Falha ao aplicar backup do Google Drive:', restoreError);
+            showToast('Falha ao restaurar da nuvem: ' + ((restoreError && restoreError.message) || restoreError), 'error');
+          }
         }
       }
     });
   } catch (error) {
-    if (!(error && error.cancelled)) { console.error('Restauração do Google Drive:', error); showToast('Falha ao restaurar da nuvem: ' + ((error && error.message) || error), 'error'); }
+    if (!isAppExited && !(error && error.cancelled)) { console.error('Restauração do Google Drive:', error); showToast('Falha ao restaurar da nuvem: ' + ((error && error.message) || error), 'error'); }
   } finally { setPrefetched(null); }
 }
 
@@ -201,7 +211,9 @@ export async function handleRestoreSQLiteFile(event) {
   }
 
   const confirmAction = async () => {
+    if (isAppExited || !db || !dailyDb) return;
     await waitForPendingPersist();
+    if (isAppExited || !db || !dailyDb) return;
     let nextCentral=null, nextDaily=null;
     const previousCentral=db, previousDaily=dailyDb;
     const prevPinHash=getSetting('security_pin_hash')||'';
@@ -211,6 +223,7 @@ export async function handleRestoreSQLiteFile(event) {
     let shouldSyncVaultBio=false;
     try {
       const pair=await unpackSyncPackage(packageBytes);
+      if (isAppExited || !db || !dailyDb) return;
       if (pair.manifest.central.schemaVersion < LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION || pair.manifest.central.schemaVersion > LEDGERLY_SCHEMA_VERSION || pair.manifest.daily.schemaVersion !== 1) throw new Error('O backup usa versões de schema incompatíveis.');
       nextCentral=new SQL.Database(pair.central); nextDaily=new SQL.Database(pair.daily);
       validateDatabasePair(nextCentral,nextDaily);
@@ -231,30 +244,33 @@ export async function handleRestoreSQLiteFile(event) {
       }
       await persistSQLiteToIndexedDB({suppressSync:true});
       restored=true;
-      try {
-        if (shouldClearVault) {
-          await clearLocalVault();
-        } else if (shouldSyncVaultBio) {
-          await syncVaultBiometrics({
-            bioEnabled: getSetting('biometrics_enabled') === '1',
-            bioCredId: getSetting('biometrics_cred_id') || ''
-          });
+      if (!isAppExited) {
+        try {
+          if (shouldClearVault) {
+            await clearLocalVault();
+          } else if (shouldSyncVaultBio) {
+            await syncVaultBiometrics({
+              bioEnabled: getSetting('biometrics_enabled') === '1',
+              bioCredId: getSetting('biometrics_cred_id') || ''
+            });
+          }
+        } catch (vaultError) {
+          console.warn('Backup restaurado, mas não foi possível atualizar metadados do cofre local:', vaultError);
         }
-      } catch (vaultError) {
-        console.warn('Backup restaurado, mas não foi possível atualizar metadados do cofre local:', vaultError);
       }
     } catch(err) {
       restoreLocalVault(vaultSnap);
       console.error('Erro ao restaurar conjunto SQLite:',err);
-      try { if (db===nextCentral) setDb(previousCentral); if (dailyDb===nextDaily) setDailyDb(previousDaily); nextCentral?.close(); nextDaily?.close(); } catch(_) {}
-      showToast((err && err.message) || 'O arquivo selecionado não é um conjunto Ledgerly válido.', 'error');
+      try { if (!isAppExited) { if (db===nextCentral) setDb(previousCentral); if (dailyDb===nextDaily) setDailyDb(previousDaily); } nextCentral?.close(); nextDaily?.close(); } catch(_) {}
+      if (!isAppExited) showToast((err && err.message) || 'O arquivo selecionado não é um conjunto Ledgerly válido.', 'error');
     } finally { window.__ledgerlyApplying=false; }
     if (restored) {
       try { previousCentral?.close(); previousDaily?.close(); } catch(_) {}
+      if (isAppExited) return;
       try { refreshAllViews(); switchTab('carteira'); } catch(uiErr) { console.error('Erro ao atualizar telas após restauração:', uiErr); }
       showToast('Conjunto central.db + daily.db restaurado com sucesso!', 'success');
     }
-    if (restored && syncState().connected) await syncAfterPersist().catch(e=>console.warn('Não foi possível agendar a sincronização após a restauração:',e));
+    if (restored && !isAppExited && syncState().connected) await syncAfterPersist().catch(e=>console.warn('Não foi possível agendar a sincronização após a restauração:',e));
   };
   openConfirmDialog({ title:'Restaurar conjunto de bancos', message:`Deseja substituir central.db e daily.db pelo conjunto de backup "${file.name}"?`, requirePin:Boolean(getSetting('security_pin_hash')), onConfirm:confirmAction });
 }

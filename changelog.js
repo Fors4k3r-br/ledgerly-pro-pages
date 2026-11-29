@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.54',
-  build: 78,
+  version: '1.4.55',
+  build: 79,
   entries: [
+    {
+      version: '1.4.55',
+      date: '2026-11-29',
+      notes: [
+        'Proteção contra operações em voo após "Sair" (database.js, google-drive.js, backup-restore.js, lock-screen.js, brapi.js e bootstrap.js): executeSafeAppExit marca isAppExited imediatamente no início do encerramento (deixando apenas gravações já enfileiradas concluírem cifradas), persistSQLiteToIndexedDB recusa novas gravações após a saída e applyRemoteDb, syncNow, restauração de backup, brapi.dev e a inicialização abortam de imediato se o usuário sair durante uma operação em andamento — evitando que o banco volte para a RAM ou seja regravado sem cifra.'
+      ]
+    },
     {
       version: '1.4.54',
       date: '2026-11-29',

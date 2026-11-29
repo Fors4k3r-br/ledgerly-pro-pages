@@ -1,6 +1,6 @@
 // Inicialização principal da aplicação (DOMContentLoaded) e controle do botão Voltar (popstate).
 
-import { isAppExited } from './state.js';
+import { db, isAppExited } from './state.js';
 import { refreshAllViews } from './events.js';
 import { getSetting, initSQLiteDatabase } from './database.js';
 import { setTodayDateOnManualForm } from '../notes/notes-manager.js';
@@ -47,9 +47,11 @@ window.addEventListener('DOMContentLoaded', async () => {
   initNavigationHistory();
 
   const initResult = await initSQLiteDatabase();
+  if (isAppExited) return;
   if (initResult && initResult.needsUnlock) {
     await unlockLocalVaultOnStartup(initResult);
   }
+  if (isAppExited || !db) return;
   loadBrapiSettingsToUI();
   checkLockScreenOnStartup();
   initAutoLockWatchers();
@@ -57,6 +59,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   // Primeiro reconcilia os bancos locais com o Google Drive. Nenhuma rotina
   // automática deve alterar o SQLite antes de decidir qual versão prevalece.
   const startupSyncOk = await syncOnStart();
+  if (isAppExited || !db) return;
   maybeShowWhatsNew();
 
   // Se a sincronização estiver conectada mas não puder ser concluída (offline,
@@ -64,6 +67,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   // ciclo. Isso impede que uma captura/cotação transforme dados antigos em upload.
   if (startupSyncOk) {
     await captureDailyPortfolioSnapshot();
+    if (isAppExited || !db) return;
 
     // Só atualiza cotações depois da sincronização inicial.
     if (getSetting('brapi_auto_sync') === '1' && getSetting('brapi_token')) {

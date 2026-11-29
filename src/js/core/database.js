@@ -1,6 +1,6 @@
 // Camada SQLite (central.db e daily.db), persistência no IndexedDB, corretoras, backups e restauração.
 
-import { SQL, setSQL, db, setDb, dailyDb, setDailyDb, IDB_NAME, IDB_STORE, IDB_KEY, DAILY_IDB_KEY, LEGACY_IDB_KEY } from './state.js';
+import { SQL, setSQL, db, setDb, dailyDb, setDailyDb, isAppExited, IDB_NAME, IDB_STORE, IDB_KEY, DAILY_IDB_KEY, LEGACY_IDB_KEY } from './state.js';
 import { escapeSavedNoteText } from './utils.js';
 import { notifyAfterPersist, notifyEmptyIdbRecovery, notifyFreshInstallReset } from './events.js';
 import { clearLocalVault, getVaultCryptoContext, isSealedBytes, openLocalBytes, sealLocalBytes } from '../security/local-vault.js';
@@ -259,7 +259,7 @@ async function runPersistSQLiteToIndexedDB(options = {}) {
     tx.oncomplete = () => {
       idb.close();
       resolve();
-      if (!options.suppressSync) {
+      if (!options.suppressSync && !isAppExited) {
         notifyAfterPersist({ userEdit: options.userEdit !== false }).catch(e => console.warn('Não foi possível agendar sincronização:', e));
       }
     };
@@ -277,7 +277,10 @@ async function runPersistSQLiteToIndexedDB(options = {}) {
 }
 
 // Fila serializada: garante que duas gravações sobrepostas nunca intercalem export/cifragem/put no IndexedDB.
+// Se a sessão já estiver em encerramento (isAppExited), recusa novas gravações para nunca sobrescrever
+// o cofre em claro depois que a chave foi removida da RAM.
 export function persistSQLiteToIndexedDB(options = {}) {
+  if (isAppExited) return Promise.resolve();
   const task = persistQueue.then(() => runPersistSQLiteToIndexedDB(options));
   persistQueue = task.catch(() => {});
   return task;
@@ -324,12 +327,14 @@ export function getSetting(key) {
 }
 
 export async function setSetting(key, value, options = {}) {
+  if (isAppExited || !db) return;
   db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', [key, String(value)]);
   await persistSQLiteToIndexedDB(options);
 }
 
 // Grava múltiplas configurações em uma única persistência com rollback em RAM se o IndexedDB falhar.
 export async function setSettingsBatch(entries, options = {}) {
+  if (isAppExited || !db) return;
   const prev = entries.map(([key]) => [key, getSetting(key)]);
   db.run('BEGIN TRANSACTION;');
   try {

@@ -199,7 +199,9 @@ export function validateDatabasePair(central,daily) {
 }
 
 export async function applyRemoteDb(bytes) {
+  if (isAppExited || !db || !dailyDb) return false;
   const pair = await unpackSyncPackage(bytes);
+  if (isAppExited || !db || !dailyDb) return false;
   const nextCentral = new SQL.Database(pair.central), nextDaily = new SQL.Database(pair.daily);
   try {
     if (pair.manifest.central.schemaVersion < LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION || pair.manifest.central.schemaVersion > LEDGERLY_SCHEMA_VERSION || pair.manifest.daily.schemaVersion !== 1) {
@@ -210,6 +212,10 @@ export async function applyRemoteDb(bytes) {
     nextCentral.close(); nextDaily.close(); throw error;
   }
   await waitForPendingPersist();
+  if (isAppExited || !db || !dailyDb) {
+    try { nextCentral.close(); nextDaily.close(); } catch (_) {}
+    return false;
+  }
   const localBiometricId = getSetting('biometrics_cred_id');
   const prevPinHash = getSetting('security_pin_hash') || '';
   window.__ledgerlyApplying = true;
@@ -239,34 +245,41 @@ export async function applyRemoteDb(bytes) {
     }
     await persistSQLiteToIndexedDB({ suppressSync: true });
     swapped = true;
-    try {
-      if (shouldClearVault) {
-        await clearLocalVault();
-      } else if (shouldSyncVaultBio) {
-        await syncVaultBiometrics({
-          bioEnabled: getSetting('biometrics_enabled') === '1',
-          bioCredId: getSetting('biometrics_cred_id') || ''
-        });
+    if (!isAppExited) {
+      try {
+        if (shouldClearVault) {
+          await clearLocalVault();
+        } else if (shouldSyncVaultBio) {
+          await syncVaultBiometrics({
+            bioEnabled: getSetting('biometrics_enabled') === '1',
+            bioCredId: getSetting('biometrics_cred_id') || ''
+          });
+        }
+      } catch (vaultError) {
+        console.warn('Banco remoto salvo, mas não foi possível atualizar metadados do cofre local:', vaultError);
       }
-    } catch (vaultError) {
-      console.warn('Banco remoto salvo, mas não foi possível atualizar metadados do cofre local:', vaultError);
     }
   } catch (error) {
     restoreLocalVault(vaultSnap);
     try { db?.close(); dailyDb?.close(); } catch (_) {}
-    setDb(oldCentral); setDailyDb(oldDaily);
+    if (!isAppExited) {
+      setDb(oldCentral); setDailyDb(oldDaily);
+    }
     throw error;
   } finally {
     window.__ledgerlyApplying = false;
   }
   if (swapped) {
     try { oldCentral?.close(); oldDaily?.close(); } catch (_) {}
-    try {
-      refreshAllViews();
-    } catch (uiError) {
-      console.error('Banco remoto aplicado, mas houve erro ao atualizar a interface:', uiError);
+    if (!isAppExited) {
+      try {
+        refreshAllViews();
+      } catch (uiError) {
+        console.error('Banco remoto aplicado, mas houve erro ao atualizar a interface:', uiError);
+      }
     }
   }
+  return !isAppExited;
 }
 
 // Obtém (ou cria) a chave de criptografia deste aparelho
@@ -308,7 +321,8 @@ export async function ensureKey(remote, token) {
 }
 
 export async function syncNow(mode = true) {
-  if (isAppExited || !db || !dailyDb) return false;
+  const abortedByExit = () => isAppExited || !db || !dailyDb;
+  if (abortedByExit()) return false;
   // mode: true = toque do usuário (com avisos) | false = automático (sem login) | 'start' = ao abrir o app | 'tap' = primeiro toque após expirar o login
   const manual = mode === true;
   const st0 = syncState();
@@ -321,17 +335,21 @@ export async function syncNow(mode = true) {
     if (hasValidToken()) token = gToken;
     else if (mode === 'start' || mode === false) {
       try { token = await getToken('silent'); }
-      catch (_) { saveSyncState({ needsLogin: true }); armTapSync(); return false; }
+      catch (_) { if (!isAppExited) { saveSyncState({ needsLogin: true }); armTapSync(); } return false; }
     } else token = await getToken('interactive');
+    if (abortedByExit()) return false;
     saveSyncState({ needsLogin: false });
     const remoteFiles = await driveFindAll(token);
+    if (abortedByExit()) return false;
     let remote = remoteFiles[0] || null;
     const ek = await ensureKey(remote, token);
+    if (abortedByExit()) return false;
     const kd = ek.kd;
     if (ek.remoteDeleted) remote = null;
     const st = syncState();
     const raw = await exportSyncPackage();
     const localHash = await hashCurrentPair();
+    if (abortedByExit()) return false;
     const dirty = localHash !== st.syncedHash;
     const remoteRev = remote && remote.appProperties ? remote.appProperties.rev : null;
     const remoteTsIso = remote ? ((remote.appProperties && remote.appProperties.ts) || remote.modifiedTime || '') : '';
@@ -342,6 +360,7 @@ export async function syncNow(mode = true) {
       if (!manual) { syncCloudMissing = true; return false; }
       const r = await ledgerlyModal({ title: 'Cópia da nuvem não encontrada', message: 'A cópia no Google Drive foi excluída. Quer recriá-la a partir deste aparelho ou desconectar a sincronização aqui?',
         buttons: [{ label: 'Recriar a partir deste aparelho', value: 'recreate', primary: true }, { label: 'Desconectar neste aparelho', value: 'disconnect' }, { label: 'Cancelar', value: 'cancel' }] });
+      if (abortedByExit()) return false;
       if (r.value === 'cancel') { const e = new Error('Sincronização cancelada.'); e.cancelled = true; throw e; }
       if (r.value === 'disconnect') { await disconnectSyncLocal(); showToast('Sincronização desativada neste aparelho.', 'info'); return false; }
       action = 'upload';
@@ -357,6 +376,7 @@ export async function syncNow(mode = true) {
       // Primeira conexão com dados dos dois lados: ainda não há histórico para comparar horários, então pergunta
       const r = await ledgerlyModal({ title: 'Dados nos dois lados', message: 'Este aparelho e o Google Drive já têm dados diferentes. Qual versão você quer manter? A outra fica guardada para restaurar em Banco de dados.',
         buttons: [{ label: 'Usar a versão da nuvem', value: 'download', primary: true }, { label: 'Manter a versão deste aparelho', value: 'upload' }, { label: 'Cancelar', value: 'cancel' }] });
+      if (abortedByExit()) return false;
       if (r.value === 'cancel') { const e = new Error('Sincronização cancelada.'); e.cancelled = true; throw e; }
       action = r.value; conflict = true;
     } else if (st.hasLocalUserChanges === false) {
@@ -371,6 +391,7 @@ export async function syncNow(mode = true) {
         const fmt = iso => iso ? new Date(iso).toLocaleString('pt-BR') : 'desconhecido';
         const r = await ledgerlyModal({ title: 'Conflito de dados', message: `Os dois lados mudaram.\nNuvem: ${fmt(remoteTsIso)}\nEste aparelho: ${fmt(localIso)}\nA versão não escolhida fica guardada para restaurar.`,
           buttons: [{ label: 'Usar a versão da nuvem', value: 'download', primary: true }, { label: 'Manter a versão deste aparelho', value: 'upload' }, { label: 'Cancelar', value: 'cancel' }] });
+        if (abortedByExit()) return false;
         if (r.value === 'cancel') { const e = new Error('Sincronização cancelada.'); e.cancelled = true; throw e; }
         action = r.value;
       } else {
@@ -378,13 +399,16 @@ export async function syncNow(mode = true) {
       }
       conflict = true;
     }
+    if (abortedByExit()) return false;
     if (conflict) {
       if (action === 'download') await saveConflictBackup(raw, 'este aparelho');
       else await saveConflictBackup((prefetched && prefetched.rev === remoteRev) ? prefetched.bytes : await openDb(await driveDownload(remote.id, token), kd.key), 'nuvem');
+      if (abortedByExit()) return false;
     }
     // Antes de remover duplicatas num ciclo sem upload/download, valida o arquivo mais recente.
     if (action === 'none' && remote && remoteFiles.length > 1) {
       const checkBytes = (prefetched && prefetched.rev === remoteRev) ? prefetched.bytes : await openDb(await driveDownload(remote.id, token), kd.key);
+      if (abortedByExit()) return false;
       const checkedPair = await unpackSyncPackage(checkBytes);
       const checkCentral = new SQL.Database(checkedPair.central), checkDaily = new SQL.Database(checkedPair.daily);
       try { validateDatabasePair(checkCentral, checkDaily); } finally { checkCentral.close(); checkDaily.close(); }
@@ -396,46 +420,60 @@ export async function syncNow(mode = true) {
       const syncPackage = await packSyncPackage(safeCentral, pair.daily);
       const uploadManifest = await unpackSyncPackage(syncPackage);
       const sealed = await sealDb(syncPackage, kd.key, kd.salt);
+      if (abortedByExit()) return false;
       const upTs = st.localChangedAt || new Date().toISOString();
       const meta = await driveUpload(sealed, { rev, salt: hexOf(kd.salt), ts: upTs, format: 'LGP3', pairId: uploadManifest.manifest.pairId, centralSchema: '3', dailySchema: '1', centralHash: uploadManifest.manifest.central.sha256, dailyHash: uploadManifest.manifest.daily.sha256 }, remote ? remote.id : null, token);
       saveSyncState({ fileId: meta.id, baseRev: rev, syncedHash: localHash, localChangedAt: upTs, hasLocalUserChanges: false, recoveredFromEmptyIdb: false });
+      if (isAppExited) return false;
     } else if (action === 'download') {
       const bytes = (prefetched && prefetched.rev === remoteRev) ? prefetched.bytes : await openDb(await driveDownload(remote.id, token), kd.key);
-      await applyRemoteDb(bytes);
+      if (abortedByExit()) return false;
+      const applied = await applyRemoteDb(bytes);
+      if (!applied || abortedByExit()) return false;
       saveSyncState({ fileId: remote.id, baseRev: remoteRev, syncedHash: await hashCurrentPair(), localChangedAt: remoteTsIso || new Date().toISOString(), hasLocalUserChanges: false, recoveredFromEmptyIdb: false });
     }
+    if (abortedByExit()) return false;
     saveSyncState({ lastSync: new Date().toISOString() });
     if (remote || action === 'upload') {
       try { await driveDeleteExtras(token, (syncState().fileId || (remote && remote.id) || null)); }
       catch (cleanupError) { console.warn('Não foi possível remover backups duplicados do Drive:', cleanupError); }
     }
     syncPending = false; ok = true;
-    if (conflict) showToast(`Conflito resolvido: ficou a versão ${(st.conflictMode === 'manual' || !st.baseRev) ? 'escolhida' : 'mais recente'} (${action === 'download' ? 'da nuvem' : 'deste aparelho'}). A outra foi guardada em Banco de dados.`, 'info');
-    else if (manual) showToast(action === 'download' ? 'Dados atualizados a partir do Google Drive.' : action === 'upload' ? 'Dados enviados ao Google Drive.' : 'Tudo já está sincronizado.', 'success');
+    if (!isAppExited) {
+      if (conflict) showToast(`Conflito resolvido: ficou a versão ${(st.conflictMode === 'manual' || !st.baseRev) ? 'escolhida' : 'mais recente'} (${action === 'download' ? 'da nuvem' : 'deste aparelho'}). A outra foi guardada em Banco de dados.`, 'info');
+      else if (manual) showToast(action === 'download' ? 'Dados atualizados a partir do Google Drive.' : action === 'upload' ? 'Dados enviados ao Google Drive.' : 'Tudo já está sincronizado.', 'success');
+    }
   } catch (e) {
-    if (e && e.cancelled) { if (manual) showToast(e.message, 'info'); }
-    else { syncError = (e && e.message) || 'Falha desconhecida'; console.error('Sincronização:', e); if (manual) showToast('Falha na sincronização: ' + syncError, 'error'); }
-  } finally { syncBusy = false; updateConnectionBadge(); renderSyncCard(); }
+    if (!isAppExited) {
+      if (e && e.cancelled) { if (manual) showToast(e.message, 'info'); }
+      else { syncError = (e && e.message) || 'Falha desconhecida'; console.error('Sincronização:', e); if (manual) showToast('Falha na sincronização: ' + syncError, 'error'); }
+    }
+  } finally {
+    syncBusy = false;
+    if (!isAppExited) { updateConnectionBadge(); renderSyncCard(); }
+  }
   return ok;
 }
 export async function syncAfterPersist(options = {}) {
   const st = syncState();
-  if (!st.connected || window.__ledgerlyApplying || !db || !dailyDb) return;
+  if (isAppExited || !st.connected || window.__ledgerlyApplying || !db || !dailyDb) return;
   if ((await hashCurrentPair()) === st.syncedHash) return;
+  if (isAppExited || !db || !dailyDb) return;
   const userEdit = options.userEdit !== false;
   if (userEdit) {
     saveSyncState({ localChangedAt: new Date().toISOString(), hasLocalUserChanges: true, recoveredFromEmptyIdb: false });
   }
   syncPending = true; updateConnectionBadge();
-  clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), 4000);
+  clearTimeout(syncTimer); syncTimer = setTimeout(() => { if (!isAppExited && db && dailyDb) syncNow(false); }, 4000);
 }
 // Login do Google expirado: no primeiro toque do usuário (gesto permitido), renova e sincroniza
 function armTapSync() {
-  if (tapArmed || !syncState().connected) return;
+  if (tapArmed || isAppExited || !syncState().connected) return;
   tapArmed = true;
-  document.addEventListener('click', () => { tapArmed = false; if (syncState().connected && !syncBusy && !hasValidToken()) syncNow('tap'); }, { once: true, capture: true });
+  document.addEventListener('click', () => { tapArmed = false; if (!isAppExited && db && dailyDb && syncState().connected && !syncBusy && !hasValidToken()) syncNow('tap'); }, { once: true, capture: true });
 }
 export async function syncOnStart() {
+  if (isAppExited || !db || !dailyDb) return false;
   if (!syncState().connected) return true;
   syncPending = true; updateConnectionBadge();
   return await syncNow('start');

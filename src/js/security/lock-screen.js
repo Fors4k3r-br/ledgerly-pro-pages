@@ -829,6 +829,7 @@ function renderExitSteps(steps) {
 }
 
 export function requestExitApp() {
+  if (isAppExited) return;
   toggleSideMenu(false);
   const hasOpenDb = Boolean(db || dailyDb);
   const vaultOn = isLocalVaultActive();
@@ -850,12 +851,17 @@ export function requestExitApp() {
 }
 
 async function executeSafeAppExit() {
+  if (isAppExited) return;
+  // Bloqueia imediatamente novas gravações e impede que sincronizações/cotações em voo
+  // reabram ou regravem o banco durante o encerramento; gravações já enfileiradas antes
+  // deste ponto concluem criptografadas em waitForPendingPersist() na Etapa 1.
+  setIsAppExited(true);
   const overlay = document.getElementById('exitAppOverlay');
   const titleEl = document.getElementById('exitAppTitle');
   const subEl = document.getElementById('exitAppSubtitle');
   const actionsWrap = document.getElementById('exitAppActions');
   const vaultOn = isLocalVaultActive();
-  const pinOn = isAppLockConfigured();
+  const pinOn = Boolean(db) && isAppLockConfigured();
 
   const steps = [
     { label: 'Salvando alterações pendentes no aparelho…', status: 'active' },
@@ -889,7 +895,6 @@ async function executeSafeAppExit() {
   renderExitSteps(steps);
 
   // Etapa 2: limpa chave criptográfica da RAM, fecha bancos em memória e oculta valores
-  setIsAppExited(true);
   setIsPrivacyMode(true);
   if (vaultOn) {
     suspendLocalVault();

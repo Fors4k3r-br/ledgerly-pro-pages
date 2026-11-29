@@ -1,6 +1,6 @@
 // Integração com a API brapi.dev para configuração de token e atualização de cotações online.
 
-import { db } from '../core/state.js';
+import { db, isAppExited } from '../core/state.js';
 import { refreshAllViews, registerQuotesSyncHandler } from '../core/events.js';
 import { getSetting, persistSQLiteToIndexedDB, setSetting } from '../core/database.js';
 import { getConsolidatedPositions, updateQuotesLabel } from './positions.js';
@@ -94,14 +94,18 @@ export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = 
 
   let updatedCount = 0;
 
+  if (isAppExited || !db) return;
   try {
     for (const ticker of tickersToFetch) {
+      if (isAppExited || !db) return;
       const url = `https://brapi.dev/api/quote/${encodeURIComponent(ticker)}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
       const resp = await fetch(url);
+      if (isAppExited || !db) return;
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status} ao consultar ${ticker}`);
       }
       const data = await resp.json();
+      if (isAppExited || !db) return;
       const result = data?.results?.[0];
       if (result && typeof result.regularMarketPrice === 'number') {
         db.run(
@@ -112,10 +116,12 @@ export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = 
       }
     }
 
+    if (isAppExited || !db) return;
     const nowStr = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
     db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync', nowStr]);
     db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync_iso', new Date().toISOString()]);
     await persistSQLiteToIndexedDB({ userEdit: false });
+    if (isAppExited || !db) return;
 
     loadBrapiSettingsToUI();
     refreshAllViews();
