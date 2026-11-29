@@ -3,9 +3,18 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.49',
-  build: 73,
+  version: '1.4.50',
+  build: 74,
   entries: [
+    {
+      version: '1.4.50',
+      date: '2026-11-29',
+      notes: [
+        'Teclado e rótulos de PIN padronizados: o modal de confirmação (restauração, limpeza e exclusão) e o modal de ativação da criptografia no aparelho agora pedem explicitamente o PIN e abrem o teclado numérico, mantendo o teclado alfanumérico apenas para senhas de backup e sincronização.',
+        'Modais adaptados ao teclado virtual (visualViewport): janelas de senha e confirmação (incluindo a 1ª sincronização com o Google Drive) ajustam automaticamente altura e posição acima do teclado no celular, evitando que botões ou campos fiquem encobertos.',
+        'Organização de backup e documentação: removido o cartão duplicado de backup protegido da aba Segurança (centralizando exportação .lgp com ou sem senha em Banco de dados) e atualizado o README.md completo para a versão atual.'
+      ]
+    },
     {
       version: '1.4.49',
       date: '2026-11-28',

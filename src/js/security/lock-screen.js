@@ -261,6 +261,7 @@ export async function toggleLocalEncryption() {
     password: 1,
     passwordPlaceholder: 'Digite seu PIN atual',
     minLength: 4,
+    inputMode: 'numeric',
     buttons: [
       { label: 'Ativar criptografia local', value: 'enable', primary: true, needsPw: true },
       { label: 'Cancelar', value: 'cancel' }

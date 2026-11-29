@@ -133,14 +133,66 @@ export function togglePrivacyMode() {
 }
 
 
-// Modal de Confirmação com suporte a verificação de senha
+// Mantém janelas modais centralizadas e roláveis ACIMA do teclado virtual no celular (visualViewport).
+function attachViewportFit(overlay, box) {
+  const vv = window.visualViewport;
+  const sync = () => {
+    if (vv) {
+      overlay.style.top = `${vv.offsetTop}px`;
+      overlay.style.left = `${vv.offsetLeft}px`;
+      overlay.style.width = `${vv.width}px`;
+      overlay.style.height = `${vv.height}px`;
+      overlay.style.bottom = 'auto';
+      overlay.style.right = 'auto';
+      if (box) box.style.maxHeight = `${Math.max(200, Math.floor(vv.height - 32))}px`;
+    } else {
+      overlay.style.top = '';
+      overlay.style.left = '';
+      overlay.style.width = '';
+      overlay.style.height = '';
+      overlay.style.bottom = '';
+      overlay.style.right = '';
+      if (box) box.style.maxHeight = '85vh';
+    }
+  };
+  sync();
+  if (vv) {
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+  }
+  window.addEventListener('resize', sync);
+  return () => {
+    if (vv) {
+      vv.removeEventListener('resize', sync);
+      vv.removeEventListener('scroll', sync);
+    }
+    window.removeEventListener('resize', sync);
+    overlay.style.top = '';
+    overlay.style.left = '';
+    overlay.style.width = '';
+    overlay.style.height = '';
+    overlay.style.bottom = '';
+    overlay.style.right = '';
+    if (box) box.style.maxHeight = '';
+  };
+}
+
+let activeConfirmViewportCleanup = null;
+
+// Modal de Confirmação com suporte a verificação de PIN
 export function openConfirmDialog({ title, message, requirePin = false, onConfirm }) {
   const modal = document.getElementById('customDialogModal');
+  const card = document.getElementById('customDialogCard');
   document.getElementById('dialogTitle').textContent = title;
   document.getElementById('dialogMessage').textContent = message;
   const pinWrapper = document.getElementById('dialogPasswordWrapper');
   const pinInput = document.getElementById('dialogSecurityPin');
   pinInput.value = '';
+
+  if (activeConfirmViewportCleanup) {
+    activeConfirmViewportCleanup();
+    activeConfirmViewportCleanup = null;
+  }
 
   if (requirePin) {
     pinWrapper.classList.remove('hidden');
@@ -149,25 +201,49 @@ export function openConfirmDialog({ title, message, requirePin = false, onConfir
   }
 
   modal.classList.remove('hidden');
+  activeConfirmViewportCleanup = attachViewportFit(modal, card);
 
-  document.getElementById('dialogCancelBtn').onclick = () => {
+  const closeModal = () => {
+    if (activeConfirmViewportCleanup) {
+      activeConfirmViewportCleanup();
+      activeConfirmViewportCleanup = null;
+    }
+    pinInput.onkeydown = null;
     modal.classList.add('hidden');
   };
 
-  document.getElementById('dialogConfirmBtn').onclick = async () => {
+  const confirmBtn = document.getElementById('dialogConfirmBtn');
+  document.getElementById('dialogCancelBtn').onclick = closeModal;
+
+  confirmBtn.onclick = async () => {
     if (requirePin) {
       if (!(await verifyAppPin(pinInput.value.trim()))) {
-        showToast('Senha incorreta! Operação negada.', 'error');
+        showToast('PIN incorreto! Operação negada.', 'error');
+        pinInput.value = '';
+        pinInput.focus();
         return;
       }
     }
-    modal.classList.add('hidden');
+    closeModal();
     if (onConfirm) await onConfirm();
   };
+
+  if (requirePin) {
+    pinInput.onkeydown = e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        confirmBtn.click();
+      }
+    };
+    setTimeout(() => {
+      pinInput.focus();
+      try { pinInput.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
+    }, 80);
+  }
 }
 
-// Janela de diálogo simples (senha, conflito, confirmação)
-export function ledgerlyModal({ title, message, password = 0, passwordPlaceholder = 'Senha de sincronização', minLength = 8, buttons }) {
+// Janela de diálogo simples (senha, PIN, conflito, confirmação)
+export function ledgerlyModal({ title, message, password = 0, passwordPlaceholder = 'Senha de sincronização', minLength = 8, inputMode = '', buttons }) {
   return new Promise(resolve => {
     const ov = document.createElement('div');
     ov.className = 'fixed inset-0 z-[200] bg-black/70 flex items-center justify-center p-4';
@@ -178,30 +254,72 @@ export function ledgerlyModal({ title, message, password = 0, passwordPlaceholde
     const p = document.createElement('p'); p.className = 'text-xs text-slate-300 whitespace-pre-line'; p.textContent = message;
     box.append(h3, p);
     const inputs = [];
+    const isNumeric = inputMode === 'numeric';
     for (let i = 0; i < password; i++) {
       const inp = document.createElement('input');
-      inp.type = 'password'; inp.autocomplete = i ? 'new-password' : 'current-password';
-      inp.placeholder = i ? 'Repita a senha' : passwordPlaceholder;
+      inp.type = 'password';
+      inp.autocomplete = i ? 'new-password' : 'current-password';
+      if (inputMode) {
+        inp.inputMode = inputMode;
+        inp.setAttribute('inputmode', inputMode);
+      }
+      inp.placeholder = i ? (isNumeric ? 'Repita o PIN' : 'Repita a senha') : passwordPlaceholder;
       inp.setAttribute('aria-label', inp.placeholder);
-      inp.className = 'w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none';
+      inp.className = 'w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none' + (isNumeric ? ' font-mono text-center' : '');
+      inp.addEventListener('focus', () => {
+        setTimeout(() => {
+          try { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
+        }, 150);
+      });
       box.appendChild(inp); inputs.push(inp);
     }
     const err = document.createElement('p'); err.className = 'hidden text-xs text-rose-300'; box.appendChild(err);
     const row = document.createElement('div'); row.className = 'flex flex-col gap-2 pt-1';
+    let detachViewport = () => {};
+    let primaryBtn = null;
     buttons.forEach(b => {
       const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = b.label;
       btn.className = 'w-full px-4 py-2.5 rounded-xl text-xs font-bold ' + (b.primary ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700 text-slate-200');
+      if (b.primary) primaryBtn = btn;
       btn.onclick = () => {
         if (b.needsPw) {
-          if (inputs[0].value.length < minLength) { err.textContent = `Use pelo menos ${minLength} caracteres.`; err.classList.remove('hidden'); return; }
-          if (inputs[1] && inputs[1].value !== inputs[0].value) { err.textContent = 'As senhas não conferem.'; err.classList.remove('hidden'); return; }
+          if (inputs[0].value.length < minLength) {
+            err.textContent = isNumeric ? `Use pelo menos ${minLength} dígitos.` : `Use pelo menos ${minLength} caracteres.`;
+            err.classList.remove('hidden');
+            try { err.scrollIntoView({ block: 'nearest' }); } catch (_) {}
+            return;
+          }
+          if (inputs[1] && inputs[1].value !== inputs[0].value) {
+            err.textContent = isNumeric ? 'Os PINs não conferem.' : 'As senhas não conferem.';
+            err.classList.remove('hidden');
+            try { err.scrollIntoView({ block: 'nearest' }); } catch (_) {}
+            return;
+          }
         }
-        ov.remove(); resolve({ value: b.value, pw: inputs[0] ? inputs[0].value : '' });
+        detachViewport();
+        ov.remove();
+        resolve({ value: b.value, pw: inputs[0] ? inputs[0].value : '' });
       };
       row.appendChild(btn);
     });
+    if (inputs.length && primaryBtn) {
+      inputs.forEach((inp, idx) => {
+        inp.addEventListener('keydown', e => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          if (idx + 1 < inputs.length) inputs[idx + 1].focus();
+          else primaryBtn.click();
+        });
+      });
+    }
     box.appendChild(row); ov.appendChild(box); document.body.appendChild(ov);
-    if (inputs[0]) inputs[0].focus();
+    detachViewport = attachViewportFit(ov, box);
+    if (inputs[0]) {
+      setTimeout(() => {
+        inputs[0].focus();
+        try { inputs[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
+      }, 80);
+    }
   });
 }
 

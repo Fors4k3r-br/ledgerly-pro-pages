@@ -1383,7 +1383,7 @@
               <i data-lucide="shield-check" class="w-5 h-5 text-emerald-400 shrink-0"></i>
               <span>Central de Segurança</span>
             </h1>
-            <p class="text-xs text-slate-400 mt-0.5">Acesso, criptografia no aparelho, auto-bloqueio e backup protegido.</p>
+            <p class="text-xs text-slate-400 mt-0.5">Acesso, criptografia no aparelho e auto-bloqueio.</p>
           </div>
           <span id="securityLevelBadge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 whitespace-nowrap shrink-0">Sem bloqueio</span>
         </div>
@@ -1587,26 +1587,6 @@
         </div>
       </div>
 
-      <!-- Card 5: Backup Local Protegido (.lgp) -->
-      <div class="glass-card rounded-3xl p-5 space-y-3">
-        <div>
-          <h2 class="text-base font-bold text-white flex items-center gap-2">
-            <i data-lucide="hard-drive" class="w-5 h-5 text-emerald-400"></i>
-            <span>Backup Local Protegido (.lgp)</span>
-          </h2>
-          <p class="text-xs text-slate-400 mt-1 leading-relaxed">
-            Exporte um arquivo <code>.lgp</code> criptografado com senha (AES-256-GCM) para guardar fora do celular com segurança.
-          </p>
-        </div>
-        <button
-          type="button"
-          data-click="downloadEncryptedLocalBackup"
-          class="w-full py-3 px-4 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 font-bold text-xs transition flex items-center justify-center gap-2"
-        >
-          <i data-lucide="download" class="w-4 h-4"></i>
-          <span>Exportar backup protegido por senha (.lgp)</span>
-        </button>
-      </div>
     </section>
 
     <section id="tab-apis" class="space-y-5 hidden">
@@ -1995,7 +1975,7 @@
 
   <!-- ================= MODAL DE CONFIRMAÇÃO / MENSAGEM CUSTOMIZADO ================= -->
   <div id="customDialogModal" class="fixed inset-0 z-[90] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
-    <div class="w-full max-w-sm glass-card rounded-3xl p-6 border border-slate-700 space-y-4 text-center shadow-2xl">
+    <div id="customDialogCard" class="w-full max-w-sm glass-card rounded-3xl p-6 border border-slate-700 space-y-4 text-center shadow-2xl overflow-y-auto">
       <div id="dialogIconBox" class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
         <i data-lucide="alert-circle" class="w-6 h-6"></i>
       </div>
@@ -2005,8 +1985,10 @@
         <input
           type="password"
           id="dialogSecurityPin"
-          placeholder="Digite sua senha do app para confirmar"
-          class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs font-mono text-center text-white outline-none"
+          inputmode="numeric"
+          autocomplete="current-password"
+          placeholder="Digite seu PIN para confirmar"
+          class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm font-mono text-center text-white outline-none"
         />
       </div>
       <div class="flex gap-2.5 pt-2">

@@ -80,10 +80,6 @@ export async function downloadLocalSQLiteBackup(options = {}) {
   }
 }
 
-export async function downloadEncryptedLocalBackup() {
-  return downloadLocalSQLiteBackup({ mode: 'encrypted' });
-}
-
 // Exporta um banco SQLite convencional para consulta externa.
 // A cópia é sanitizada: remove configurações locais/sensíveis, sem alterar o banco ativo.
 export async function downloadIndividualSQLiteDatabase(which) {

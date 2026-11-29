@@ -1,7 +1,6 @@
 // Delegação centralizada de eventos (click, change, input e submit) sem handlers inline nem funções em globalThis.
 
 import {
-  downloadEncryptedLocalBackup,
   downloadIndividualSQLiteDatabase,
   downloadLocalSQLiteBackup,
   handleRestoreSQLiteFile,
@@ -174,7 +173,6 @@ const CLICK_ACTIONS = {
 
   // Backup e restauração
   downloadLocalSQLiteBackup: () => downloadLocalSQLiteBackup(),
-  downloadEncryptedLocalBackup: () => downloadEncryptedLocalBackup(),
   downloadIndividualSQLiteDatabase: el => downloadIndividualSQLiteDatabase(el.dataset.arg),
   requestRestoreDatabase: () => requestRestoreDatabase(),
   requestWipeDatabase: () => requestWipeDatabase(),
