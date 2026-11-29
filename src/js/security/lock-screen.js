@@ -1,12 +1,30 @@
-// Proteção de acesso do aplicativo: PIN com PBKDF2, bloqueio de tentativas e biometria WebAuthn.
+// Central de segurança do aplicativo: PIN PBKDF2, biometria WebAuthn,
+// criptografia em repouso no IndexedDB (AES-256-GCM), auto-bloqueio e proteção em segundo plano.
 
 import { arrayBufferToBase64, bytesOf, hexOf } from '../core/utils.js';
 import { registerPinVerifier } from '../core/events.js';
-import { getSetting, setSetting } from '../core/database.js';
-import { openConfirmDialog, showToast, switchTab } from '../ui/navigation.js';
+import {
+  emergencyResetLocalStorage,
+  finishInitEncryptedSQLite,
+  getSetting,
+  persistSQLiteToIndexedDB,
+  setSetting
+} from '../core/database.js';
+import {
+  clearLocalVault,
+  enableLocalVaultWithPin,
+  hasVaultBioKey,
+  isLocalVaultActive,
+  loadVaultMeta,
+  rewrapVaultForNewPin,
+  syncVaultBiometrics,
+  unlockVaultWithBioKey,
+  unlockVaultWithPin
+} from './local-vault.js';
+import { ledgerlyModal, openConfirmDialog, showToast, switchTab } from '../ui/navigation.js';
 
 // =========================================================================
-// 9. SEGURANÇA DO APP (VALIDAÇÃO DE PIN, ALTERAR PIN COM PIN ATUAL + WEBAUTHN)
+// 1. HASH / VERIFICAÇÃO DE PIN (PBKDF2-SHA256) E CONTROLE DE TENTATIVAS
 // =========================================================================
 async function sha256Hash(text) {
   const encoder = new TextEncoder();
@@ -51,6 +69,44 @@ function pinResetFails() {
   try { localStorage.removeItem('ledgerly_pin_fails'); localStorage.removeItem('ledgerly_pin_lock'); } catch (_) {}
 }
 
+// Estado da tela de bloqueio e do auto-bloqueio
+let pendingVaultUnlock = null; // { rawCentral, rawDaily, meta, resolve }
+let unlockedVaultOnStartup = false;
+let bioPromptInFlight = false;
+let autoLockInitialized = false;
+let lastActivityTs = Date.now();
+let lastActivityStamp = 0;
+
+function isAppLockConfigured() {
+  return getSetting('security_enabled') === '1' && Boolean(getSetting('security_pin_hash'));
+}
+
+function getAutoLockMinutes() {
+  const raw = getSetting('security_autolock_min');
+  if (raw === null || raw === '') return isAppLockConfigured() ? 5 : 0;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function isLockOnHideEnabled() {
+  return getSetting('security_lock_on_hide') === '1';
+}
+
+function isBlurOnHideEnabled() {
+  const raw = getSetting('security_blur_on_hide');
+  if (raw === null || raw === '') return true;
+  return raw === '1';
+}
+
+function setPrivacyCurtainVisible(visible) {
+  const curtain = document.getElementById('privacyCurtain');
+  if (!curtain) return;
+  curtain.classList.toggle('hidden', !visible);
+}
+
+// =========================================================================
+// 2. GESTÃO DE PIN, BIOMETRIA, CRIPTOGRAFIA LOCAL E AUTO-BLOQUEIO
+// =========================================================================
 export async function handlePinManagementSubmit(event) {
   event.preventDefault();
   const existingPinHash = getSetting('security_pin_hash');
@@ -58,7 +114,6 @@ export async function handlePinManagementSubmit(event) {
   const newPin = document.getElementById('newPinInput').value.trim();
   const confirmNewPin = document.getElementById('confirmNewPinInput').value.trim();
 
-  // 1. Se já existir um PIN salvo, exige e valida o PIN atual antes de permitir a troca
   if (existingPinHash) {
     if (!currentPinTyped) {
       showToast('Informe seu PIN atual para poder alterá-lo.', 'error');
@@ -72,7 +127,6 @@ export async function handlePinManagementSubmit(event) {
     }
   }
 
-  // 2. Valida tamanho mínimo e confirmação do novo PIN
   if (newPin.length < 4) {
     showToast('O novo PIN deve conter pelo menos 4 dígitos.', 'error');
     return;
@@ -84,14 +138,32 @@ export async function handlePinManagementSubmit(event) {
     return;
   }
 
+  // Se o cofre local estiver criptografado, re-envelopa a DEK com o novo PIN antes de persistir
+  if (existingPinHash && isLocalVaultActive()) {
+    try {
+      await rewrapVaultForNewPin(currentPinTyped, newPin);
+    } catch (err) {
+      console.error('Falha ao atualizar cofre local com o novo PIN:', err);
+      showToast('Não foi possível re-criptografar a chave do cofre local.', 'error');
+      return;
+    }
+  }
+
   const newHash = await hashPin(newPin);
   await setSetting('security_enabled', '1');
   await setSetting('security_pin_hash', newHash);
+  if (getSetting('security_autolock_min') === null) {
+    await setSetting('security_autolock_min', '5', { suppressSync: true });
+  }
+  if (getSetting('security_blur_on_hide') === null) {
+    await setSetting('security_blur_on_hide', '1', { suppressSync: true });
+  }
 
   document.getElementById('currentPinInput').value = '';
   document.getElementById('newPinInput').value = '';
   document.getElementById('confirmNewPinInput').value = '';
 
+  lastActivityTs = Date.now();
   updateSecurityUIState();
   showToast(existingPinHash ? 'PIN alterado com sucesso!' : 'PIN de segurança criado e ativado!', 'success');
 }
@@ -106,6 +178,7 @@ export async function toggleSmartphoneBiometrics() {
   const currentBio = getSetting('biometrics_enabled') === '1';
   if (currentBio) {
     await setSetting('biometrics_enabled', '0');
+    await syncVaultBiometrics({ bioEnabled: false, bioCredId: '' });
     updateSecurityUIState();
     showToast('Biometria do smartphone desativada.', 'info');
     return;
@@ -144,6 +217,7 @@ export async function toggleSmartphoneBiometrics() {
       const credIdBase64 = arrayBufferToBase64(credential.rawId);
       await setSetting('biometrics_cred_id', credIdBase64);
       await setSetting('biometrics_enabled', '1');
+      await syncVaultBiometrics({ bioEnabled: true, bioCredId: credIdBase64 });
       updateSecurityUIState();
       showToast('Biometria / Segurança do Smartphone vinculada com sucesso!', 'success');
     }
@@ -153,17 +227,115 @@ export async function toggleSmartphoneBiometrics() {
   }
 }
 
+export async function toggleLocalEncryption() {
+  const pinHash = getSetting('security_pin_hash');
+  if (!pinHash || getSetting('security_enabled') !== '1') {
+    showToast('Crie e ative um PIN primeiro para criptografar os bancos no aparelho.', 'info');
+    document.getElementById('newPinInput')?.focus();
+    return;
+  }
+
+  if (isLocalVaultActive()) {
+    openConfirmDialog({
+      title: 'Desativar criptografia local?',
+      message: 'Os bancos central.db e daily.db voltarão a ficar sem criptografia no armazenamento local deste aparelho. Digite seu PIN para confirmar:',
+      requirePin: true,
+      onConfirm: async () => {
+        try {
+          await clearLocalVault();
+          await persistSQLiteToIndexedDB({ suppressSync: true });
+          updateSecurityUIState();
+          showToast('Criptografia local desativada. Dados regravados normalmente.', 'info');
+        } catch (err) {
+          console.error('Erro ao desativar criptografia local:', err);
+          showToast('Não foi possível desativar a criptografia local.', 'error');
+        }
+      }
+    });
+    return;
+  }
+
+  const res = await ledgerlyModal({
+    title: 'Ativar criptografia no aparelho',
+    message: 'central.db e daily.db serão cifrados com AES-256-GCM no IndexedDB usando chave vinculada ao seu PIN.\n\nImportante: sem o PIN (ou biometria ativa neste aparelho), não será possível ler os dados locais. Mantenha o Google Drive ou um backup .lgp atualizado.\n\nDigite seu PIN atual para ativar:',
+    password: 1,
+    passwordPlaceholder: 'Digite seu PIN atual',
+    minLength: 4,
+    buttons: [
+      { label: 'Ativar criptografia local', value: 'enable', primary: true, needsPw: true },
+      { label: 'Cancelar', value: 'cancel' }
+    ]
+  });
+
+  if (res.value !== 'enable') return;
+  const typedPin = String(res.pw || '').trim();
+  if (!(await verifyPin(typedPin, pinHash))) {
+    showToast('PIN incorreto! Criptografia local não ativada.', 'error');
+    return;
+  }
+
+  try {
+    const bioEnabled = getSetting('biometrics_enabled') === '1';
+    const bioCredId = getSetting('biometrics_cred_id') || '';
+    await enableLocalVaultWithPin(typedPin, { bioEnabled, bioCredId });
+    await persistSQLiteToIndexedDB({ suppressSync: true });
+    updateSecurityUIState();
+    showToast('Bancos locais criptografados com AES-256-GCM!', 'success');
+  } catch (err) {
+    console.error('Erro ao ativar criptografia local:', err);
+    await clearLocalVault().catch(() => {});
+    showToast('Falha ao ativar criptografia local: ' + ((err && err.message) || err), 'error');
+  }
+}
+
+export async function handleAutoLockTimeoutChange(value) {
+  if (!isAppLockConfigured()) {
+    showToast('Ative um PIN primeiro para configurar o auto-bloqueio.', 'info');
+    updateSecurityUIState();
+    return;
+  }
+  const minutes = Math.max(0, Number(value) || 0);
+  await setSetting('security_autolock_min', String(minutes), { suppressSync: true });
+  lastActivityTs = Date.now();
+  updateSecurityUIState();
+  showToast(minutes > 0 ? `Auto-bloqueio definido para ${minutes} min de inatividade.` : 'Auto-bloqueio por inatividade desativado.', 'info');
+}
+
+export async function toggleLockOnHide(checked) {
+  if (!isAppLockConfigured()) {
+    showToast('Ative um PIN primeiro para usar o bloqueio ao sair.', 'info');
+    updateSecurityUIState();
+    return;
+  }
+  await setSetting('security_lock_on_hide', checked ? '1' : '0', { suppressSync: true });
+  updateSecurityUIState();
+  showToast(checked ? 'App será bloqueado ao ir para segundo plano.' : 'Bloqueio imediato ao sair desativado.', 'info');
+}
+
+export async function toggleBlurOnHide(checked) {
+  await setSetting('security_blur_on_hide', checked ? '1' : '0', { suppressSync: true });
+  updateSecurityUIState();
+  showToast(checked ? 'Tela será ocultada ao alternar de aplicativo.' : 'Ocultação de tela em segundo plano desativada.', 'info');
+}
+
 export async function disableAppSecurity() {
   openConfirmDialog({
     title: 'Desativar Bloqueio por PIN',
-    message: 'Digite seu PIN atual para remover a proteção ao abrir o aplicativo:',
+    message: isLocalVaultActive()
+      ? 'Digite seu PIN atual para remover a proteção por PIN e descriptografar os bancos locais neste aparelho:'
+      : 'Digite seu PIN atual para remover a proteção ao abrir o aplicativo:',
     requirePin: true,
     onConfirm: async () => {
+      if (isLocalVaultActive()) {
+        await clearLocalVault();
+      }
       await setSetting('security_enabled', '0');
       await setSetting('security_pin_hash', '');
       await setSetting('biometrics_enabled', '0');
+      await setSetting('security_lock_on_hide', '0', { suppressSync: true });
+      await persistSQLiteToIndexedDB({ suppressSync: true });
       updateSecurityUIState();
-      showToast('Bloqueio de abertura desativado.', 'info');
+      showToast('Bloqueio por PIN e criptografia local desativados.', 'info');
     }
   });
 }
@@ -172,6 +344,11 @@ export function updateSecurityUIState() {
   const hasPin = Boolean(getSetting('security_pin_hash'));
   const enabled = getSetting('security_enabled') === '1' && hasPin;
   const bioEnabled = getSetting('biometrics_enabled') === '1';
+  const vaultOn = isLocalVaultActive();
+  const autoMin = getAutoLockMinutes();
+  const lockOnHide = isLockOnHideEnabled();
+  const blurOnHide = isBlurOnHideEnabled();
+  const lastBackup = getSetting('ultimo_backup') || 'Nunca';
 
   const pill = document.getElementById('securityStatusPill');
   const disableBtn = document.getElementById('disableSecurityBtn');
@@ -181,77 +358,208 @@ export function updateSecurityUIState() {
   const savePinBtn = document.getElementById('savePinSubmitBtn');
 
   if (enabled) {
-    pill.textContent = bioEnabled ? 'PIN + Biometria Ativos' : 'PIN Ativo';
-    pill.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
-    disableBtn.classList.remove('hidden');
+    if (pill) {
+      pill.textContent = bioEnabled ? 'PIN + Biometria Ativos' : 'PIN Ativo';
+      pill.className = 'self-start sm:self-center text-[11px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0';
+    }
+    if (disableBtn) disableBtn.classList.remove('hidden');
     if (currentPinWrapper) currentPinWrapper.classList.remove('hidden');
     if (pinFormTitle) pinFormTitle.textContent = 'Alterar PIN Existente (Exige PIN Atual)';
     if (savePinBtn) savePinBtn.textContent = 'Confirmar e Alterar PIN';
   } else {
-    pill.textContent = 'Desativado';
-    pill.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-800 text-slate-400';
-    disableBtn.classList.add('hidden');
+    if (pill) {
+      pill.textContent = 'Desativado';
+      pill.className = 'self-start sm:self-center text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 shrink-0';
+    }
+    if (disableBtn) disableBtn.classList.add('hidden');
     if (currentPinWrapper) currentPinWrapper.classList.add('hidden');
     if (pinFormTitle) pinFormTitle.textContent = 'Criar PIN de Segurança';
     if (savePinBtn) savePinBtn.textContent = 'Salvar e Ativar PIN';
   }
 
-  if (bioEnabled) {
-    bioBtn.textContent = 'Biometria Ativa (Desativar)';
-    bioBtn.className = 'px-3.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-500/40 transition shrink-0';
-  } else {
-    bioBtn.textContent = 'Ativar Biometria do Celular';
-    bioBtn.className = 'px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition shrink-0';
+  if (bioBtn) {
+    if (bioEnabled) {
+      bioBtn.textContent = 'Biometria Ativa (Desativar)';
+      bioBtn.className = 'self-start sm:self-center px-3.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-500/40 transition shrink-0';
+    } else {
+      bioBtn.textContent = 'Ativar Biometria do Celular';
+      bioBtn.className = 'self-start sm:self-center px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition shrink-0';
+    }
   }
+
+  // Criptografia local em repouso
+  const vaultPill = document.getElementById('localVaultStatusPill');
+  const vaultBtn = document.getElementById('localVaultToggleBtn');
+  if (vaultPill) {
+    vaultPill.textContent = vaultOn ? 'AES-256-GCM Ativo' : 'Em claro';
+    vaultPill.className = vaultOn
+      ? 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0'
+      : 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0';
+  }
+  if (vaultBtn) {
+    vaultBtn.textContent = vaultOn ? 'Desativar criptografia local' : 'Ativar criptografia local';
+    vaultBtn.className = vaultOn
+      ? 'w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition'
+      : 'w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition';
+  }
+
+  // Auto-bloqueio e proteção em segundo plano
+  const autoSelect = document.getElementById('autoLockTimeoutSelect');
+  if (autoSelect) {
+    autoSelect.value = String(autoMin);
+    autoSelect.disabled = !enabled;
+  }
+  const lockHideCb = document.getElementById('lockOnHideCheckbox');
+  if (lockHideCb) {
+    lockHideCb.checked = enabled && lockOnHide;
+    lockHideCb.disabled = !enabled;
+  }
+  const blurHideCb = document.getElementById('blurOnHideCheckbox');
+  if (blurHideCb) {
+    blurHideCb.checked = blurOnHide;
+  }
+
+  // Resumo da Central de Segurança
+  const levelEl = document.getElementById('securityLevelBadge');
+  const sumPin = document.getElementById('secSummaryPin');
+  const sumVault = document.getElementById('secSummaryVault');
+  const sumAuto = document.getElementById('secSummaryAutoLock');
+  const sumBkp = document.getElementById('secSummaryBackup');
+  const levelScore = (enabled ? 1 : 0) + (bioEnabled ? 1 : 0) + (vaultOn ? 2 : 0) + (enabled && (autoMin > 0 || lockOnHide) ? 1 : 0);
+
+  if (levelEl) {
+    if (levelScore >= 4) {
+      levelEl.textContent = 'Proteção Completa';
+      levelEl.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0';
+    } else if (levelScore >= 2) {
+      levelEl.textContent = 'Proteção Intermediária';
+      levelEl.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 whitespace-nowrap shrink-0';
+    } else if (enabled) {
+      levelEl.textContent = 'Proteção Básica';
+      levelEl.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap shrink-0';
+    } else {
+      levelEl.textContent = 'Sem bloqueio';
+      levelEl.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 whitespace-nowrap shrink-0';
+    }
+  }
+  if (sumPin) sumPin.textContent = enabled ? (bioEnabled ? 'PIN + Biometria' : 'Somente PIN') : 'Desativado';
+  if (sumVault) sumVault.textContent = vaultOn ? 'AES-256-GCM (cifrado)' : 'Sem criptografia local';
+  if (sumAuto) {
+    sumAuto.textContent = !enabled
+      ? 'Requer PIN ativo'
+      : lockOnHide
+        ? (autoMin > 0 ? `Ao sair · ${autoMin} min` : 'Ao sair do app')
+        : (autoMin > 0 ? `${autoMin} min de inatividade` : 'Desativado');
+  }
+  if (sumBkp) sumBkp.textContent = lastBackup;
 }
 
+// =========================================================================
+// 3. TELA DE BLOQUEIO (NORMAL + DESBLOQUEIO DO COFRE CRIPTOGRAFADO NO STARTUP)
+// =========================================================================
 export function checkLockScreenOnStartup() {
-  const enabled = getSetting('security_enabled') === '1' && Boolean(getSetting('security_pin_hash'));
-  if (enabled) {
-    showLockScreen();
-  }
-}
-
-export function lockAppNow() {
-  const hasPin = Boolean(getSetting('security_pin_hash'));
-  if (!hasPin) {
-    switchTab('config');
-    showToast('Crie um PIN primeiro na aba Configurações para bloquear o aplicativo.', 'info');
-    document.getElementById('newPinInput').focus();
+  if (unlockedVaultOnStartup) {
+    unlockedVaultOnStartup = false;
     return;
   }
-  showLockScreen();
+  if (isAppLockConfigured()) {
+    showLockScreen({ autoPromptBio: true });
+  }
 }
 
-function showLockScreen() {
+export function lockAppNow({ silent = false } = {}) {
+  const hasPin = Boolean(getSetting('security_pin_hash'));
+  if (!hasPin) {
+    if (!silent) {
+      switchTab('seguranca');
+      showToast('Crie um PIN primeiro na Central de Segurança para bloquear o aplicativo.', 'info');
+      document.getElementById('newPinInput')?.focus();
+    }
+    return;
+  }
+  showLockScreen({ autoPromptBio: !silent });
+}
+
+export async function unlockLocalVaultOnStartup({ rawCentral, rawDaily }) {
+  const meta = await loadVaultMeta();
+  const canBio = Boolean(meta && meta.bioEnabled && meta.bioCredId && await hasVaultBioKey());
+
+  return new Promise(resolve => {
+    pendingVaultUnlock = { rawCentral, rawDaily, meta, resolve };
+    showLockScreen({
+      autoPromptBio: canBio,
+      vaultMode: true,
+      forceBio: canBio
+    });
+  });
+}
+
+function showLockScreen({ autoPromptBio = true, vaultMode = false, forceBio = null } = {}) {
   const lockScreen = document.getElementById('lockScreen');
   const bioContainer = document.getElementById('biometricUnlockContainer');
   const unlockForm = document.getElementById('unlockForm');
   const subtitle = document.getElementById('lockScreenSubtitle');
-  const bioEnabled = getSetting('biometrics_enabled') === '1';
-  const credentialId = getSetting('biometrics_cred_id');
+  const resetWrap = document.getElementById('lockScreenResetWrap');
+  const pinInput = document.getElementById('unlockPinInput');
+  const errEl = document.getElementById('unlockErrorMsg');
 
-  document.getElementById('unlockPinInput').value = '';
-  document.getElementById('unlockErrorMsg').classList.add('hidden');
+  const bioAvailable = forceBio !== null
+    ? forceBio
+    : (getSetting('biometrics_enabled') === '1' && Boolean(getSetting('biometrics_cred_id')));
 
-  // Com biometria configurada, não exibe solicitação de PIN/token.
-  // O PIN continua cadastrado apenas como requisito interno da configuração.
-  if (bioEnabled && credentialId) {
+  if (pinInput) pinInput.value = '';
+  if (errEl) errEl.classList.add('hidden');
+  if (resetWrap) resetWrap.classList.toggle('hidden', !vaultMode);
+
+  if (bioAvailable) {
     unlockForm.classList.add('hidden');
     bioContainer.classList.remove('hidden');
-    subtitle.textContent = 'Confirme sua identidade usando a biometria do smartphone.';
+    subtitle.textContent = vaultMode
+      ? 'Banco local criptografado. Confirme sua biometria ou use seu PIN.'
+      : 'Confirme sua identidade usando a biometria do smartphone.';
   } else {
     unlockForm.classList.remove('hidden');
     bioContainer.classList.add('hidden');
-    subtitle.textContent = 'Digite seu PIN para acessar sua carteira.';
+    subtitle.textContent = vaultMode
+      ? 'Banco local criptografado. Digite seu PIN para descriptografar sua carteira.'
+      : 'Digite seu PIN para acessar sua carteira.';
   }
 
   lockScreen.classList.remove('hidden');
-  lucide.createIcons();
+  if (window.lucide) lucide.createIcons();
 
-  if (bioEnabled && credentialId) {
-    // Tenta abrir a autenticação biométrica automaticamente.
+  if (bioAvailable && autoPromptBio && !document.hidden) {
     setTimeout(() => triggerBiometricUnlock(), 250);
+  }
+}
+
+export function switchLockScreenToPin() {
+  const bioContainer = document.getElementById('biometricUnlockContainer');
+  const unlockForm = document.getElementById('unlockForm');
+  const subtitle = document.getElementById('lockScreenSubtitle');
+  if (bioContainer) bioContainer.classList.add('hidden');
+  if (unlockForm) unlockForm.classList.remove('hidden');
+  if (subtitle) {
+    subtitle.textContent = pendingVaultUnlock
+      ? 'Digite seu PIN para descriptografar os bancos locais.'
+      : 'Digite seu PIN para acessar sua carteira.';
+  }
+  document.getElementById('unlockPinInput')?.focus();
+}
+
+function showUnlockError(msg) {
+  const errEl = document.getElementById('unlockErrorMsg');
+  const card = document.getElementById('lockScreenCard');
+  if (errEl) {
+    if (msg) errEl.textContent = msg;
+    errEl.classList.remove('hidden');
+  }
+  const pinInput = document.getElementById('unlockPinInput');
+  if (pinInput) pinInput.value = '';
+  if (card) {
+    card.classList.remove('shake-error');
+    void card.offsetWidth;
+    card.classList.add('shake-error');
   }
 }
 
@@ -264,65 +572,190 @@ export async function handleUnlockWithPin(event) {
     return;
   }
 
+  // Caso 1: desbloqueio inicial do cofre local criptografado (SQLite ainda não aberto)
+  if (pendingVaultUnlock) {
+    const ctx = pendingVaultUnlock;
+    try {
+      await unlockVaultWithPin(typed);
+      await finishInitEncryptedSQLite(ctx.rawCentral, ctx.rawDaily);
+      pinResetFails();
+      pendingVaultUnlock = null;
+      unlockedVaultOnStartup = true;
+      lastActivityTs = Date.now();
+      document.getElementById('lockScreen').classList.add('hidden');
+      document.getElementById('unlockErrorMsg').classList.add('hidden');
+      showToast('Cofre local descriptografado!', 'success');
+      ctx.resolve();
+    } catch (err) {
+      if (err && err.wrongPassword) {
+        pinRegisterFail();
+        showUnlockError('PIN incorreto. Verifique e tente novamente.');
+      } else {
+        console.error('Erro ao abrir banco criptografado:', err);
+        showUnlockError('Não foi possível abrir o cofre local.');
+      }
+    }
+    return;
+  }
+
+  // Caso 2: desbloqueio da sessão normal
   if (await verifyPin(typed, getSetting('security_pin_hash'))) {
     pinResetFails();
+    lastActivityTs = Date.now();
     document.getElementById('lockScreen').classList.add('hidden');
     document.getElementById('unlockErrorMsg').classList.add('hidden');
     showToast('App desbloqueado!', 'success');
   } else {
     pinRegisterFail();
-    const errEl = document.getElementById('unlockErrorMsg');
-    const card = document.getElementById('lockScreenCard');
-    errEl.classList.remove('hidden');
-    document.getElementById('unlockPinInput').value = '';
-    if (card) {
-      card.classList.remove('shake-error');
-      void card.offsetWidth;
-      card.classList.add('shake-error');
-    }
+    showUnlockError('PIN incorreto. Verifique e tente novamente.');
   }
 }
 
 export async function triggerBiometricUnlock() {
-  const credentialIdBase64 = getSetting('biometrics_cred_id');
+  if (bioPromptInFlight) return;
+  const credentialIdBase64 = pendingVaultUnlock
+    ? (pendingVaultUnlock.meta?.bioCredId || '')
+    : getSetting('biometrics_cred_id');
 
   if (!credentialIdBase64) {
-    showToast('Biometria não cadastrada. Configure novamente nas opções de segurança.', 'error');
+    showToast('Biometria não cadastrada neste aparelho. Use seu PIN.', 'info');
+    switchLockScreenToPin();
     return;
   }
 
+  bioPromptInFlight = true;
   try {
     const challenge = new Uint8Array(32);
     crypto.getRandomValues(challenge);
-
-    // Usa exatamente a credencial registrada neste aparelho.
     const binaryId = atob(credentialIdBase64);
     const credentialId = Uint8Array.from(binaryId, char => char.charCodeAt(0));
 
     const assertion = await navigator.credentials.get({
       publicKey: {
         challenge,
-        allowCredentials: [{
-          type: 'public-key',
-          id: credentialId
-        }],
+        allowCredentials: [{ type: 'public-key', id: credentialId }],
         userVerification: 'required',
         timeout: 60000
       }
     });
 
-    if (assertion) {
+    if (!assertion) return;
+
+    if (pendingVaultUnlock) {
+      const ctx = pendingVaultUnlock;
+      const unlocked = await unlockVaultWithBioKey();
+      if (!unlocked) {
+        showToast('Chave biométrica indisponível neste navegador. Digite seu PIN.', 'info');
+        switchLockScreenToPin();
+        return;
+      }
+      await finishInitEncryptedSQLite(ctx.rawCentral, ctx.rawDaily);
+      pinResetFails();
+      pendingVaultUnlock = null;
+      unlockedVaultOnStartup = true;
+      lastActivityTs = Date.now();
       document.getElementById('lockScreen').classList.add('hidden');
-      showToast('Desbloqueado via Biometria do Smartphone!', 'success');
+      showToast('Cofre desbloqueado via Biometria!', 'success');
+      ctx.resolve();
+      return;
     }
+
+    lastActivityTs = Date.now();
+    document.getElementById('lockScreen').classList.add('hidden');
+    showToast('Desbloqueado via Biometria do Smartphone!', 'success');
   } catch (err) {
-    // Mantém a tela protegida e permite tentar a biometria novamente.
     console.warn('Biometria cancelada ou indisponível:', err);
     const subtitle = document.getElementById('lockScreenSubtitle');
     if (subtitle) {
-      subtitle.textContent = 'Não foi possível concluir a biometria. Toque em “Usar Biometria” para tentar novamente.';
+      subtitle.textContent = 'Biometria não concluída. Tente novamente ou toque em “Usar PIN”.';
     }
+  } finally {
+    bioPromptInFlight = false;
   }
+}
+
+export async function requestEmergencyVaultReset() {
+  const res = await ledgerlyModal({
+    title: 'Esqueceu seu PIN?',
+    message: 'Como o banco local está criptografado com AES-256-GCM, não é possível recuperar o PIN.\n\nResetar o armazenamento local apaga os dados DESTE aparelho para permitir recomeçar ou restaurar seu backup do Google Drive / arquivo .lgp.',
+    buttons: [
+      { label: 'Apagar dados locais e reiniciar', value: 'reset', primary: false },
+      { label: 'Voltar', value: 'cancel', primary: true }
+    ]
+  });
+  if (res.value !== 'reset') return;
+  await emergencyResetLocalStorage();
+  showToast('Armazenamento local limpo. Reiniciando…', 'info');
+  setTimeout(() => location.reload(), 600);
+}
+
+// =========================================================================
+// 4. MONITORAMENTO DE INATIVIDADE E SEGUNDO PLANO (visibilitychange)
+// =========================================================================
+export function initAutoLockWatchers() {
+  if (autoLockInitialized) return;
+  autoLockInitialized = true;
+
+  const markActivity = () => {
+    const now = Date.now();
+    if (now - lastActivityStamp < 2000) return;
+    lastActivityStamp = now;
+    const lockEl = document.getElementById('lockScreen');
+    if (lockEl && lockEl.classList.contains('hidden')) {
+      lastActivityTs = now;
+    }
+  };
+
+  ['pointerdown', 'keydown', 'touchstart'].forEach(ev => {
+    window.addEventListener(ev, markActivity, { passive: true });
+  });
+
+  setInterval(() => {
+    if (pendingVaultUnlock || document.hidden) return;
+    if (!isAppLockConfigured()) return;
+    const lockEl = document.getElementById('lockScreen');
+    if (!lockEl || !lockEl.classList.contains('hidden')) return;
+    const mins = getAutoLockMinutes();
+    if (mins > 0 && Date.now() - lastActivityTs >= mins * 60000) {
+      showLockScreen({ autoPromptBio: false });
+    }
+  }, 15000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (pendingVaultUnlock) return;
+    const configured = isAppLockConfigured();
+
+    if (document.hidden) {
+      if (isBlurOnHideEnabled() && (configured || getSetting('security_blur_on_hide') === '1')) {
+        setPrivacyCurtainVisible(true);
+      }
+      if (configured && isLockOnHideEnabled()) {
+        const lockEl = document.getElementById('lockScreen');
+        if (lockEl && lockEl.classList.contains('hidden')) {
+          showLockScreen({ autoPromptBio: false });
+        }
+      }
+      return;
+    }
+
+    // Voltou para o primeiro plano
+    setPrivacyCurtainVisible(false);
+    if (!configured) return;
+    const lockEl = document.getElementById('lockScreen');
+    const isLocked = lockEl && !lockEl.classList.contains('hidden');
+    if (isLocked) {
+      const bioContainer = document.getElementById('biometricUnlockContainer');
+      if (bioContainer && !bioContainer.classList.contains('hidden')) {
+        setTimeout(() => triggerBiometricUnlock(), 250);
+      }
+      return;
+    }
+
+    const mins = getAutoLockMinutes();
+    if (mins > 0 && Date.now() - lastActivityTs >= mins * 60000) {
+      showLockScreen({ autoPromptBio: true });
+    }
+  });
 }
 
 registerPinVerifier(pin => verifyPin(pin, getSetting('security_pin_hash')));

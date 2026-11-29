@@ -167,7 +167,7 @@ export function openConfirmDialog({ title, message, requirePin = false, onConfir
 }
 
 // Janela de diálogo simples (senha, conflito, confirmação)
-export function ledgerlyModal({ title, message, password = 0, buttons }) {
+export function ledgerlyModal({ title, message, password = 0, passwordPlaceholder = 'Senha de sincronização', minLength = 8, buttons }) {
   return new Promise(resolve => {
     const ov = document.createElement('div');
     ov.className = 'fixed inset-0 z-[200] bg-black/70 flex items-center justify-center p-4';
@@ -181,7 +181,7 @@ export function ledgerlyModal({ title, message, password = 0, buttons }) {
     for (let i = 0; i < password; i++) {
       const inp = document.createElement('input');
       inp.type = 'password'; inp.autocomplete = i ? 'new-password' : 'current-password';
-      inp.placeholder = i ? 'Repita a senha' : 'Senha de sincronização';
+      inp.placeholder = i ? 'Repita a senha' : passwordPlaceholder;
       inp.setAttribute('aria-label', inp.placeholder);
       inp.className = 'w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none';
       box.appendChild(inp); inputs.push(inp);
@@ -193,7 +193,7 @@ export function ledgerlyModal({ title, message, password = 0, buttons }) {
       btn.className = 'w-full px-4 py-2.5 rounded-xl text-xs font-bold ' + (b.primary ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700 text-slate-200');
       btn.onclick = () => {
         if (b.needsPw) {
-          if (inputs[0].value.length < 8) { err.textContent = 'Use pelo menos 8 caracteres.'; err.classList.remove('hidden'); return; }
+          if (inputs[0].value.length < minLength) { err.textContent = `Use pelo menos ${minLength} caracteres.`; err.classList.remove('hidden'); return; }
           if (inputs[1] && inputs[1].value !== inputs[0].value) { err.textContent = 'As senhas não conferem.'; err.classList.remove('hidden'); return; }
         }
         ov.remove(); resolve({ value: b.value, pw: inputs[0] ? inputs[0].value : '' });

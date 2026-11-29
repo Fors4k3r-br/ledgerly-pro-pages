@@ -1,6 +1,7 @@
 // Sincronização criptografada (LGP3) com Google Drive, OAuth via proxy, resolução de conflitos e indicador de status.
 
 import { deriveSyncKey, sha256Bytes, sealDb, openDb } from '../security/encryption.js';
+import { clearLocalVault, isLocalVaultActive, syncVaultBiometrics } from '../security/local-vault.js';
 import { SQL, db, setDb, dailyDb, setDailyDb } from '../core/state.js';
 import { bytesOf, hexOf } from '../core/utils.js';
 import { refreshAllViews, registerAfterPersistHandler, registerEmptyIdbRecoveryHandler, registerFreshInstallResetHandler } from '../core/events.js';
@@ -209,6 +210,7 @@ export async function applyRemoteDb(bytes) {
     nextCentral.close(); nextDaily.close(); throw error;
   }
   const localBiometricId = getSetting('biometrics_cred_id');
+  const prevPinHash = getSetting('security_pin_hash') || '';
   window.__ledgerlyApplying = true;
   const oldCentral = db, oldDaily = dailyDb;
   let swapped = false;
@@ -220,6 +222,18 @@ export async function applyRemoteDb(bytes) {
     }
     if (!getSetting('biometrics_cred_id')) {
       db.run("INSERT OR REPLACE INTO configuracoes_seguranca(chave,valor) VALUES('biometrics_enabled','0')");
+    }
+    if (isLocalVaultActive()) {
+      const nextPinHash = getSetting('security_pin_hash') || '';
+      const nextEnabled = getSetting('security_enabled') === '1' && Boolean(nextPinHash);
+      if (!nextEnabled || (prevPinHash && nextPinHash !== prevPinHash)) {
+        await clearLocalVault();
+      } else {
+        await syncVaultBiometrics({
+          bioEnabled: getSetting('biometrics_enabled') === '1',
+          bioCredId: getSetting('biometrics_cred_id') || ''
+        });
+      }
     }
     await persistSQLiteToIndexedDB({ suppressSync: true });
     swapped = true;
@@ -533,6 +547,7 @@ async function deleteLocalDb() {
   clearTimeout(syncTimer); window.__ledgerlyApplying=true;
   const oldCentral=db, oldDaily=dailyDb;
   try {
+    await clearLocalVault();
     setDb(new SQL.Database()); setDailyDb(new SQL.Database());
     createCentralSchema(db); createDailySchema(dailyDb);
     await persistSQLiteToIndexedDB({suppressSync:true});

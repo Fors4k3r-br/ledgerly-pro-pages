@@ -3,9 +3,18 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.48',
-  build: 72,
+  version: '1.4.49',
+  build: 73,
   entries: [
+    {
+      version: '1.4.49',
+      date: '2026-11-28',
+      notes: [
+        'Central de segurança — Criptografia no aparelho (AES-256-GCM): nova opção para cifrar central.db e daily.db em repouso no IndexedDB (arquitetura de envelope com DEK aleatória e KEK derivada do PIN via PBKDF2-SHA256 310k iterações, compatível com biometria WebAuthn, fallback por PIN e reset de emergência).',
+        'Central de segurança — Auto-bloqueio inteligente: bloqueio automático após tempo configurável de inatividade (1, 5, 15 ou 30 min), opção de bloquear imediatamente ao sair do app e cortina de privacidade no seletor de aplicativos.',
+        'Backup local protegido por senha (.lgp): opção de exportar backups .lgp cifrados com senha (AES-256-GCM) e detecção/descriptografia automática na restauração, mantendo compatibilidade total com backups .lgp sem senha.'
+      ]
+    },
     {
       version: '1.4.48',
       date: '2026-11-28',

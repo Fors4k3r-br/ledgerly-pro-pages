@@ -3,6 +3,7 @@
 import { SQL, setSQL, db, setDb, dailyDb, setDailyDb, IDB_NAME, IDB_STORE, IDB_KEY, DAILY_IDB_KEY, LEGACY_IDB_KEY } from './state.js';
 import { escapeSavedNoteText } from './utils.js';
 import { notifyAfterPersist, notifyEmptyIdbRecovery, notifyFreshInstallReset } from './events.js';
+import { clearLocalVault, isLocalVaultActive, isSealedBytes, openLocalBytes, sealLocalBytes } from '../security/local-vault.js';
 import { applyTheme, showToast } from '../ui/navigation.js';
 
 // =========================================================================
@@ -15,6 +16,17 @@ export async function initSQLiteDatabase() {
     // nem suas configurações, conforme a validação explícita do usuário.
     const centralBytes = await loadBinaryFromIndexedDB(IDB_KEY);
     const dailyBytes = await loadBinaryFromIndexedDB(DAILY_IDB_KEY);
+
+    // Se o armazenamento local estiver criptografado em repouso (LGY1/LGY0),
+    // aguarda o desbloqueio pelo PIN/biometria antes de abrir os bancos em RAM.
+    if (isSealedBytes(centralBytes) || isSealedBytes(dailyBytes)) {
+      return {
+        needsUnlock: true,
+        rawCentral: centralBytes,
+        rawDaily: dailyBytes
+      };
+    }
+
     const freshSplitInstall = !centralBytes && !dailyBytes;
 
     // Detecta se já havia sincronização configurada antes de o navegador limpar o IndexedDB (comum no iOS).
@@ -34,21 +46,46 @@ export async function initSQLiteDatabase() {
     // de ambos os bancos novos estarem gravados e validados.
     await deleteIndexedDBKey(LEGACY_IDB_KEY);
     if (freshSplitInstall && !hadDriveConnection) {
+      await clearLocalVault();
       try { ['ledgerly_sync','ledgerly_pin_fails','ledgerly_pin_lock','ledgerly_theme','ledgerly_profit_range','ledgerly_chart_mode'].forEach(k => localStorage.removeItem(k)); } catch (_) {}
       try { applyTheme('default'); } catch (_) {}
       await notifyFreshInstallReset();
     } else if (freshSplitInstall && hadDriveConnection) {
+      await clearLocalVault();
       // Preserva a conexão com o Drive, tokens e estado de bloqueio do PIN,
       // e bloqueia qualquer upload automático antes de baixar a cópia da nuvem.
       notifyEmptyIdbRecovery();
       try { showToast('Dados locais foram limpos pelo navegador. Reconectando ao Google Drive para restaurar…', 'info'); } catch (_) {}
     }
     try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (_) {}
+    return { needsUnlock: false };
   } catch (err) {
     console.error('Erro ao inicializar SQLite:', err);
     showToast('Erro ao iniciar o banco de dados.', 'error');
     throw err;
   }
+}
+
+export async function finishInitEncryptedSQLite(rawCentral, rawDaily) {
+  const plainCentral = rawCentral ? await openLocalBytes(rawCentral) : null;
+  const plainDaily = rawDaily ? await openLocalBytes(rawDaily) : null;
+  setDb(plainCentral ? new SQL.Database(plainCentral) : new SQL.Database());
+  setDailyDb(plainDaily ? new SQL.Database(plainDaily) : new SQL.Database());
+  createCentralSchema(db);
+  createDailySchema(dailyDb);
+  await persistSQLiteToIndexedDB({ suppressSync: true });
+  await deleteIndexedDBKey(LEGACY_IDB_KEY);
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (_) {}
+}
+
+export async function emergencyResetLocalStorage() {
+  await clearLocalVault();
+  await deleteIndexedDBKey(IDB_KEY).catch(() => {});
+  await deleteIndexedDBKey(DAILY_IDB_KEY).catch(() => {});
+  await deleteIndexedDBKey(LEGACY_IDB_KEY).catch(() => {});
+  try {
+    ['ledgerly_pin_fails', 'ledgerly_pin_lock'].forEach(k => localStorage.removeItem(k));
+  } catch (_) {}
 }
 
 export const LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION = 3;
@@ -201,7 +238,9 @@ function openIndexedDB() {
 
 export async function persistSQLiteToIndexedDB(options = {}) {
   if (!db || !dailyDb) return;
-  const centralData = db.export(), dailyData = dailyDb.export();
+  const rawCentral = db.export(), rawDaily = dailyDb.export();
+  const centralData = isLocalVaultActive() ? await sealLocalBytes(rawCentral) : rawCentral;
+  const dailyData = isLocalVaultActive() ? await sealLocalBytes(rawDaily) : rawDaily;
   const idb = await openIndexedDB();
   return new Promise((resolve, reject) => {
     const tx = idb.transaction(IDB_STORE, 'readwrite');

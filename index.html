@@ -194,7 +194,7 @@
         </button>
       </form>
 
-      <div id="biometricUnlockContainer" class="pt-2 border-t border-slate-800/80 hidden">
+      <div id="biometricUnlockContainer" class="pt-2 border-t border-slate-800/80 space-y-2 hidden">
         <button
           type="button"
           data-click="triggerBiometricUnlock"
@@ -203,7 +203,35 @@
           <i data-lucide="fingerprint" class="w-5 h-5 text-indigo-400"></i>
           <span>Usar Biometria / Senha do Celular</span>
         </button>
+        <button
+          type="button"
+          data-click="switchLockScreenToPin"
+          class="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-semibold transition"
+        >
+          Usar PIN em vez da biometria
+        </button>
       </div>
+
+      <div id="lockScreenResetWrap" class="pt-2 border-t border-slate-800/70 hidden">
+        <button
+          type="button"
+          data-click="requestEmergencyVaultReset"
+          class="text-[11px] font-semibold text-slate-400 hover:text-rose-300 transition"
+        >
+          Esqueci o PIN (resetar dados locais)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cortina de privacidade ao alternar de app / segundo plano -->
+  <div id="privacyCurtain" class="fixed inset-0 z-[150] bg-slate-950 flex flex-col items-center justify-center p-6 hidden" aria-hidden="true">
+    <div class="text-center space-y-3">
+      <div class="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto text-emerald-400">
+        <i data-lucide="shield-check" class="w-8 h-8"></i>
+      </div>
+      <p class="text-sm font-bold text-white">Ledgerly Pro</p>
+      <p class="text-xs text-slate-400">Tela protegida em segundo plano</p>
     </div>
   </div>
 
@@ -1342,20 +1370,42 @@
       </div>
     </section>
 
-    <section id="tab-seguranca" class="space-y-5 hidden">
+    <section id="tab-seguranca" class="space-y-4 hidden">
       <button type="button" data-click="switchTab" data-arg="config" class="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white">
         <i data-lucide="arrow-left" class="w-4 h-4"></i>Configurações
       </button>
-      <!-- Card 2: Segurança para Abrir o App (PIN com Confirmação do PIN Atual + Biometria) -->
+
+      <!-- Card 1: Resumo da Central de Segurança -->
+      <div class="glass-card rounded-3xl p-5 space-y-3.5">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h1 class="text-lg font-extrabold text-white flex items-center gap-2">
+              <i data-lucide="shield-check" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+              <span>Central de Segurança</span>
+            </h1>
+            <p class="text-xs text-slate-400 mt-0.5">Acesso, criptografia no aparelho, auto-bloqueio e backup protegido.</p>
+          </div>
+          <span id="securityLevelBadge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 whitespace-nowrap shrink-0">Sem bloqueio</span>
+        </div>
+
+        <dl class="rounded-2xl bg-slate-950/80 border border-slate-800/80 px-3.5 divide-y divide-slate-800/70 text-xs">
+          <div class="flex items-baseline justify-between gap-2 py-2"><dt class="text-slate-400">Acesso</dt><dd id="secSummaryPin" class="font-mono font-semibold text-slate-200 text-right">Desativado</dd></div>
+          <div class="flex items-baseline justify-between gap-2 py-2"><dt class="text-slate-400">Banco no aparelho</dt><dd id="secSummaryVault" class="font-mono font-semibold text-slate-200 text-right">Sem criptografia local</dd></div>
+          <div class="flex items-baseline justify-between gap-2 py-2"><dt class="text-slate-400">Auto-bloqueio</dt><dd id="secSummaryAutoLock" class="font-mono font-semibold text-slate-200 text-right">Requer PIN ativo</dd></div>
+          <div class="flex items-baseline justify-between gap-2 py-2"><dt class="text-slate-400">Último backup</dt><dd id="secSummaryBackup" class="font-mono font-semibold text-emerald-400 text-right">Nunca</dd></div>
+        </dl>
+      </div>
+
+      <!-- Card 2: PIN de Acesso + Biometria -->
       <div class="glass-card rounded-3xl p-5 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex-1 min-w-0">
             <h2 class="text-base font-bold text-white flex items-center gap-2">
               <i data-lucide="fingerprint" class="w-5 h-5 text-indigo-400"></i>
-              Segurança & PIN de Acesso
+              PIN de Acesso & Biometria
             </h2>
             <p class="text-xs text-slate-400 mt-1 leading-relaxed">
-              Proteja a abertura do app com PIN validado e biometria nativa do seu smartphone.
+              Proteja a abertura do app com PIN (PBKDF2) e biometria nativa do smartphone.
             </p>
           </div>
           <span id="securityStatusPill" class="self-start sm:self-center text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 shrink-0">
@@ -1363,13 +1413,11 @@
           </span>
         </div>
 
-        <!-- Formulário Dinâmico: Criar PIN (se não existir) ou Alterar PIN (exigindo o PIN Atual) -->
         <form data-submit="handlePinManagementSubmit" class="space-y-3 bg-slate-900/70 p-4 rounded-2xl border border-slate-800">
           <h3 id="pinFormTitle" class="text-xs font-bold text-emerald-400 uppercase tracking-wider">
             Criar PIN de Segurança
           </h3>
 
-          <!-- Campo PIN Atual (Exibido apenas quando já existe um PIN salvo no banco de dados) -->
           <div id="currentPinFieldWrapper" class="hidden">
             <label class="block text-xs font-medium text-slate-300 mb-1">
               PIN Atual * <span class="text-[11px] text-amber-400">(Obrigatório para alterar o PIN)</span>
@@ -1426,14 +1474,13 @@
           </div>
         </form>
 
-        <!-- Opção Biometria do Smartphone (WebAuthn) -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
           <div class="flex-1 min-w-0 sm:pr-3">
             <p class="text-xs font-bold text-white leading-relaxed">
               <span>Usar Segurança do Smartphone (Biometria / Digital / FaceID)</span>
             </p>
             <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">
-              Permite desbloquear o app usando a impressão digital ou bloqueio nativo do aparelho.
+              Permite desbloquear o app e o cofre local usando a biometria nativa, mantendo o PIN como alternativa.
             </p>
           </div>
           <button
@@ -1467,6 +1514,99 @@
         </div>
       </div>
 
+      <!-- Card 3: Criptografia em Repouso no Aparelho (IndexedDB AES-256-GCM) -->
+      <div class="glass-card rounded-3xl p-5 space-y-3.5">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="text-base font-bold text-white flex items-center gap-2">
+              <i data-lucide="key-round" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+              <span>Criptografia no Aparelho</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+              Cifra <code>central.db</code> e <code>daily.db</code> no IndexedDB com <strong>AES-256-GCM</strong> antes de gravar no aparelho, protegidos por chave derivada do seu PIN.
+            </p>
+          </div>
+          <span id="localVaultStatusPill" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">Em claro</span>
+        </div>
+
+        <div class="pt-1">
+          <button
+            type="button"
+            id="localVaultToggleBtn"
+            data-click="toggleLocalEncryption"
+            class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition"
+          >
+            Ativar criptografia local
+          </button>
+        </div>
+      </div>
+
+      <!-- Card 4: Auto-bloqueio Inteligente & Segundo Plano -->
+      <div class="glass-card rounded-3xl p-5 space-y-4">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="clock" class="w-5 h-5 text-indigo-400"></i>
+            <span>Auto-bloqueio Inteligente</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+            Bloqueia automaticamente após tempo sem uso e protege os valores ao alternar de aplicativo.
+          </p>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label for="autoLockTimeoutSelect" class="block text-xs font-medium text-slate-300 mb-1.5">Bloquear após inatividade</label>
+            <select
+              id="autoLockTimeoutSelect"
+              data-change="handleAutoLockTimeoutChange"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none disabled:opacity-60"
+            >
+              <option value="0">Desativado</option>
+              <option value="1">1 minuto</option>
+              <option value="5">5 minutos (recomendado)</option>
+              <option value="15">15 minutos</option>
+              <option value="30">30 minutos</option>
+            </select>
+          </div>
+
+          <label class="flex items-start gap-3 p-3.5 rounded-2xl bg-slate-900/70 border border-slate-800 cursor-pointer">
+            <input type="checkbox" id="lockOnHideCheckbox" data-change="toggleLockOnHide" class="mt-0.5 accent-emerald-500" />
+            <span class="min-w-0">
+              <strong class="block text-xs font-bold text-white">Bloquear ao sair do aplicativo</strong>
+              <span class="block text-[11px] text-slate-400 mt-0.5">Exige PIN ou biometria sempre que o app voltar do segundo plano.</span>
+            </span>
+          </label>
+
+          <label class="flex items-start gap-3 p-3.5 rounded-2xl bg-slate-900/70 border border-slate-800 cursor-pointer">
+            <input type="checkbox" id="blurOnHideCheckbox" data-change="toggleBlurOnHide" class="mt-0.5 accent-emerald-500" />
+            <span class="min-w-0">
+              <strong class="block text-xs font-bold text-white">Ocultar tela no seletor de apps</strong>
+              <span class="block text-[11px] text-slate-400 mt-0.5">Cobre os valores da carteira quando o app vai para segundo plano.</span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Card 5: Backup Local Protegido (.lgp) -->
+      <div class="glass-card rounded-3xl p-5 space-y-3">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="hard-drive" class="w-5 h-5 text-emerald-400"></i>
+            <span>Backup Local Protegido (.lgp)</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+            Exporte um arquivo <code>.lgp</code> criptografado com senha (AES-256-GCM) para guardar fora do celular com segurança.
+          </p>
+        </div>
+        <button
+          type="button"
+          data-click="downloadEncryptedLocalBackup"
+          class="w-full py-3 px-4 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 font-bold text-xs transition flex items-center justify-center gap-2"
+        >
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>Exportar backup protegido por senha (.lgp)</span>
+        </button>
+      </div>
     </section>
 
     <section id="tab-apis" class="space-y-5 hidden">
@@ -1674,7 +1814,7 @@
       <div class="glass-card rounded-3xl p-5 space-y-4">
         <div>
           <h2 class="text-base font-bold text-white flex items-center gap-2"><i data-lucide="hard-drive" class="w-5 h-5 text-emerald-400"></i>Backup e restauração</h2>
-          <p class="text-xs text-slate-400 mt-0.5">Exporte um pacote Ledgerly <code>.lgp</code> com central.db + daily.db para restauração conjunta. Também é possível baixar cada banco SQLite separadamente para consulta em programas como DB Browser for SQLite. Os arquivos não são criptografados: guarde-os em local seguro.</p>
+          <p class="text-xs text-slate-400 mt-0.5">Exporte um pacote Ledgerly <code>.lgp</code> com central.db + daily.db para restauração conjunta. Também é possível baixar cada banco SQLite separadamente para consulta em programas como DB Browser for SQLite. O backup <code>.lgp</code> pode ser protegido por senha (AES-256-GCM); bancos <code>.db</code> individuais não são criptografados — guarde-os em local seguro.</p>
         </div>
         <!-- Status do Banco -->
         <div class="grid grid-cols-3 gap-2 bg-slate-900/90 rounded-2xl p-3 border border-slate-800 text-center">

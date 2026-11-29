@@ -1,6 +1,7 @@
 // Delegação centralizada de eventos (click, change, input e submit) sem handlers inline nem funções em globalThis.
 
 import {
+  downloadEncryptedLocalBackup,
   downloadIndividualSQLiteDatabase,
   downloadLocalSQLiteBackup,
   handleRestoreSQLiteFile,
@@ -93,9 +94,15 @@ import {
 } from '../reports/reports-view.js';
 import {
   disableAppSecurity,
+  handleAutoLockTimeoutChange,
   handlePinManagementSubmit,
   handleUnlockWithPin,
   lockAppNow,
+  requestEmergencyVaultReset,
+  switchLockScreenToPin,
+  toggleBlurOnHide,
+  toggleLocalEncryption,
+  toggleLockOnHide,
   toggleSmartphoneBiometrics,
   triggerBiometricUnlock
 } from '../security/lock-screen.js';
@@ -149,8 +156,11 @@ const CLICK_ACTIONS = {
 
   // Segurança
   triggerBiometricUnlock: () => triggerBiometricUnlock(),
+  switchLockScreenToPin: () => switchLockScreenToPin(),
+  requestEmergencyVaultReset: () => requestEmergencyVaultReset(),
   lockAppNow: () => lockAppNow(),
   toggleSmartphoneBiometrics: () => toggleSmartphoneBiometrics(),
+  toggleLocalEncryption: () => toggleLocalEncryption(),
   disableAppSecurity: () => disableAppSecurity(),
 
   // Sincronização Google Drive
@@ -164,6 +174,7 @@ const CLICK_ACTIONS = {
 
   // Backup e restauração
   downloadLocalSQLiteBackup: () => downloadLocalSQLiteBackup(),
+  downloadEncryptedLocalBackup: () => downloadEncryptedLocalBackup(),
   downloadIndividualSQLiteDatabase: el => downloadIndividualSQLiteDatabase(el.dataset.arg),
   requestRestoreDatabase: () => requestRestoreDatabase(),
   requestWipeDatabase: () => requestWipeDatabase(),
@@ -261,6 +272,9 @@ const CHANGE_ACTIONS = {
   toggleBrapiAutoSync: el => toggleBrapiAutoSync(Boolean(el.checked)),
   setTheme: el => setTheme(el.dataset.arg),
   setConflictMode: el => setConflictMode(el.dataset.arg),
+  handleAutoLockTimeoutChange: el => handleAutoLockTimeoutChange(el.value),
+  toggleLockOnHide: el => toggleLockOnHide(Boolean(el.checked)),
+  toggleBlurOnHide: el => toggleBlurOnHide(Boolean(el.checked)),
   handleRestoreSQLiteFile: (_el, event) => handleRestoreSQLiteFile(event),
   onAuditCorretoraChange: () => onAuditCorretoraChange(),
   onAuditFileInstChange: () => onAuditFileInstChange(),

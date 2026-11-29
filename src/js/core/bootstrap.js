@@ -6,7 +6,7 @@ import { setTodayDateOnManualForm } from '../notes/notes-manager.js';
 import { loadBrapiSettingsToUI, syncAllQuotesFromBrapi } from '../portfolio/brapi.js';
 import { captureDailyPortfolioSnapshot } from '../portfolio/positions.js';
 import { maybeShowWhatsNew } from '../pwa/updates-and-sw.js';
-import { checkLockScreenOnStartup } from '../security/lock-screen.js';
+import { checkLockScreenOnStartup, initAutoLockWatchers, unlockLocalVaultOnStartup } from '../security/lock-screen.js';
 import { syncOnStart } from '../sync/google-drive.js';
 import { showToast, switchTab } from '../ui/navigation.js';
 
@@ -20,9 +20,13 @@ window.addEventListener('DOMContentLoaded', async () => {
   // Define o estado inicial da carteira no histórico do navegador
   history.replaceState({ tab: 'carteira' }, "", '#carteira');	  
 
-  await initSQLiteDatabase();
+  const initResult = await initSQLiteDatabase();
+  if (initResult && initResult.needsUnlock) {
+    await unlockLocalVaultOnStartup(initResult);
+  }
   loadBrapiSettingsToUI();
   checkLockScreenOnStartup();
+  initAutoLockWatchers();
   refreshAllViews();
   // Primeiro reconcilia os bancos locais com o Google Drive. Nenhuma rotina
   // automática deve alterar o SQLite antes de decidir qual versão prevalece.

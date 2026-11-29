@@ -1,6 +1,7 @@
 // Fluxos de backup local (.lgp e .db individuais), restauração local/nuvem e limpeza da carteira.
 
-import { openDb } from '../security/encryption.js';
+import { deriveSyncKey, openDb, sealDb } from '../security/encryption.js';
+import { clearLocalVault, isLocalVaultActive, syncVaultBiometrics } from '../security/local-vault.js';
 import { SQL, db, setDb, dailyDb, setDailyDb, setStagedNotesQueue } from './state.js';
 import { refreshAllViews } from './events.js';
 import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, setSetting, updateDatabaseStats } from './database.js';
@@ -10,25 +11,77 @@ import { updateSecurityUIState } from '../security/lock-screen.js';
 import { applyRemoteDb, clearConflictBackups, deleteCloudDb, disconnectSyncLocal, driveDeleteExtras, driveDownload, driveFind, ensureKey, exportSyncPackage, getToken, hashCurrentPair, packSyncPackage, prefetched, setPrefetched, renderSyncCard, sanitizedExport, saveSyncState, setSyncStatusFlags, syncAfterPersist, syncState, unpackSyncPackage, updateConnectionBadge, validateDatabasePair, wipeAllData } from '../sync/google-drive.js';
 import { ledgerlyModal, openConfirmDialog, showToast, switchTab } from '../ui/navigation.js';
 
-async function generateSQLiteBackupFileObject() {
+async function generateSQLiteBackupFileObject(password = '') {
   const pair = await unpackSyncPackage(await exportSyncPackage());
   const safeCentral = sanitizedExport(pair.central);
   const binaryArray = await packSyncPackage(safeCentral, pair.daily);
   const now = new Date();
   const stamp = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
+
+  if (password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await deriveSyncKey(password, salt);
+    const sealed = await sealDb(binaryArray, key, salt);
+    const fileName = `ledgerly_conjunto_${stamp}_protegido.lgp`;
+    return { blob: new Blob([sealed], { type: 'application/octet-stream' }), fileName, encrypted: true };
+  }
+
   const fileName = `ledgerly_conjunto_${stamp}.lgp`;
-  const blob = new Blob([binaryArray], { type: 'application/octet-stream' });
-  return { blob, fileName };
+  return { blob: new Blob([binaryArray], { type: 'application/octet-stream' }), fileName, encrypted: false };
 }
 
-export async function downloadLocalSQLiteBackup() {
-  const { blob, fileName } = await generateSQLiteBackupFileObject();
-  const nowFormatted = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-  await setSetting('ultimo_backup', nowFormatted);
-  updateDatabaseStats();
-  updateSecurityUIState();
-  triggerBlobDownload(blob, fileName);
-  showToast(`Backup do banco de dados (${fileName}) baixado!`, 'success');
+export async function downloadLocalSQLiteBackup(options = {}) {
+  let mode = options && options.mode ? options.mode : null;
+  if (!mode) {
+    const choice = await ledgerlyModal({
+      title: 'Baixar backup completo (.lgp)',
+      message: 'Escolha se deseja proteger o arquivo de backup com senha (criptografia AES-256-GCM) ou exportar sem senha.',
+      buttons: [
+        { label: 'Proteger com senha (Recomendado)', value: 'encrypted', primary: true },
+        { label: 'Exportar sem senha', value: 'plain' },
+        { label: 'Cancelar', value: 'cancel' }
+      ]
+    });
+    if (choice.value === 'cancel') return;
+    mode = choice.value;
+  }
+
+  let password = '';
+  if (mode === 'encrypted') {
+    const pwRes = await ledgerlyModal({
+      title: 'Definir senha do backup (.lgp)',
+      message: 'Crie uma senha com pelo menos 8 caracteres para criptografar este arquivo. Sem ela não será possível restaurar o backup.',
+      password: 2,
+      passwordPlaceholder: 'Senha do backup',
+      minLength: 8,
+      buttons: [
+        { label: 'Gerar backup protegido', value: 'ok', primary: true, needsPw: true },
+        { label: 'Cancelar', value: 'cancel' }
+      ]
+    });
+    if (pwRes.value !== 'ok') return;
+    password = pwRes.pw;
+  }
+
+  try {
+    const { blob, fileName, encrypted } = await generateSQLiteBackupFileObject(password);
+    const nowFormatted = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    await setSetting('ultimo_backup', nowFormatted);
+    updateDatabaseStats();
+    updateSecurityUIState();
+    triggerBlobDownload(blob, fileName);
+    showToast(
+      encrypted ? `Backup protegido por senha (${fileName}) baixado!` : `Backup do banco de dados (${fileName}) baixado!`,
+      'success'
+    );
+  } catch (err) {
+    console.error('Falha ao gerar backup local:', err);
+    showToast('Não foi possível gerar o arquivo de backup.', 'error');
+  }
+}
+
+export async function downloadEncryptedLocalBackup() {
+  return downloadLocalSQLiteBackup({ mode: 'encrypted' });
 }
 
 // Exporta um banco SQLite convencional para consulta externa.
@@ -110,14 +163,54 @@ async function restoreDatabaseFromDrive() {
 
 export async function handleRestoreSQLiteFile(event) {
   const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
-  const fileHeader = new TextDecoder().decode(new Uint8Array(await file.slice(0, 4).arrayBuffer()));
+  const rawBuffer = await file.arrayBuffer();
+  const rawBytes = new Uint8Array(rawBuffer);
+  const fileHeader = new TextDecoder().decode(rawBytes.slice(0, 4));
   if (fileHeader === 'SQLi') { showToast('Este arquivo contém apenas um banco SQLite individual. Para restaurar a carteira, selecione o backup completo Ledgerly (.lgp).', 'info'); return; }
+
+  let packageBytes = rawBytes;
+  if (fileHeader === 'LGY1' || fileHeader === 'LGY0') {
+    if (rawBytes.byteLength < 36) {
+      showToast('Arquivo de backup criptografado inválido ou incompleto.', 'error');
+      return;
+    }
+    const salt = rawBytes.slice(4, 20);
+    let decrypted = null;
+    while (!decrypted) {
+      const pwRes = await ledgerlyModal({
+        title: 'Backup protegido por senha',
+        message: `O arquivo "${file.name}" está criptografado com AES-256-GCM. Digite a senha definida ao exportar este backup:`,
+        password: 1,
+        passwordPlaceholder: 'Senha do backup',
+        minLength: 1,
+        buttons: [
+          { label: 'Descriptografar e continuar', value: 'ok', primary: true, needsPw: true },
+          { label: 'Cancelar', value: 'cancel' }
+        ]
+      });
+      if (pwRes.value !== 'ok') return;
+      try {
+        const key = await deriveSyncKey(pwRes.pw, salt);
+        decrypted = await openDb(rawBytes, key);
+      } catch (err) {
+        if (err && err.wrongPassword) {
+          showToast('Senha do backup incorreta. Tente novamente.', 'error');
+          continue;
+        }
+        showToast((err && err.message) || 'Não foi possível descriptografar o backup.', 'error');
+        return;
+      }
+    }
+    packageBytes = decrypted;
+  }
+
   const confirmAction = async () => {
     let nextCentral=null, nextDaily=null;
     const previousCentral=db, previousDaily=dailyDb;
+    const prevPinHash=getSetting('security_pin_hash')||'';
     let restored=false;
     try {
-      const pair=await unpackSyncPackage(new Uint8Array(await file.arrayBuffer()));
+      const pair=await unpackSyncPackage(packageBytes);
       if (pair.manifest.central.schemaVersion < LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION || pair.manifest.central.schemaVersion > LEDGERLY_SCHEMA_VERSION || pair.manifest.daily.schemaVersion !== 1) throw new Error('O backup usa versões de schema incompatíveis.');
       nextCentral=new SQL.Database(pair.central); nextDaily=new SQL.Database(pair.daily);
       validateDatabasePair(nextCentral,nextDaily);
@@ -126,6 +219,18 @@ export async function handleRestoreSQLiteFile(event) {
       createCentralSchema(db); createDailySchema(dailyDb);
       if (localBiometricId && !getSetting('biometrics_cred_id')) db.run("INSERT OR REPLACE INTO configuracoes_seguranca(chave,valor) VALUES('biometrics_cred_id',?)",[localBiometricId]);
       if (!getSetting('biometrics_cred_id')) db.run("INSERT OR REPLACE INTO configuracoes_seguranca(chave,valor) VALUES('biometrics_enabled','0')");
+      if (isLocalVaultActive()) {
+        const nextPinHash = getSetting('security_pin_hash') || '';
+        const nextEnabled = getSetting('security_enabled') === '1' && Boolean(nextPinHash);
+        if (!nextEnabled || (prevPinHash && nextPinHash !== prevPinHash)) {
+          await clearLocalVault();
+        } else {
+          await syncVaultBiometrics({
+            bioEnabled: getSetting('biometrics_enabled') === '1',
+            bioCredId: getSetting('biometrics_cred_id') || ''
+          });
+        }
+      }
       await persistSQLiteToIndexedDB({suppressSync:true});
       restored=true;
     } catch(err) {
