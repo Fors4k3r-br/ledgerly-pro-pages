@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.47',
-  build: 71,
+  version: '1.4.48',
+  build: 72,
   entries: [
+    {
+      version: '1.4.48',
+      date: '2026-11-28',
+      notes: [
+        'Conferência (Auditoria): incluído o IRRF Ret. Fonte no cálculo do valor líquido esperado das notas de corretagem, eliminando o falso aviso de divergência em notas de venda com retenção na fonte.',
+        'Visualizador de nota salva: adicionada a linha "IRRF Ret. Fonte" no resumo financeiro ao abrir uma nota.'
+      ]
+    },
     {
       version: '1.4.47',
       date: '2026-11-28',
