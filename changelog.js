@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.55',
-  build: 79,
+  version: '1.4.56',
+  build: 80,
   entries: [
+    {
+      version: '1.4.56',
+      date: '2026-11-29',
+      notes: [
+        'Correção do recarregamento inesperado ao usar "Sair" ou o último clique do botão Voltar (lock-screen.js + navigation.js): removida a chamada history.go(-(depth + 1)) na etapa final do encerramento, que voltava para uma entrada anterior do histórico do PWA e recarregava o app reabrindo o bloqueio biométrico. Agora o encerramento recua apenas as entradas da sessão atual (mesmo documento, identificado por NAV_SESSION_ID), tenta window.close() e mantém a tela "Sessão encerrada" estável caso o navegador bloqueie o fechamento automático.'
+      ]
+    },
     {
       version: '1.4.55',
       date: '2026-11-29',
