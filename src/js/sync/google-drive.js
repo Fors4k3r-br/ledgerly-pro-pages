@@ -6,7 +6,7 @@ import { SQL, db, setDb, dailyDb, setDailyDb, isAppExited } from '../core/state.
 import { bytesOf, hexOf } from '../core/utils.js';
 import { refreshAllViews, registerAfterPersistHandler, registerEmptyIdbRecoveryHandler, registerFreshInstallResetHandler } from '../core/events.js';
 import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase, waitForPendingPersist } from '../core/database.js';
-import { ledgerlyModal, openConfirmDialog, renderThemeCard, showToast, switchTab } from '../ui/navigation.js';
+import { ledgerlyModal, openConfirmDialog, pushOverlayHistoryStep, renderThemeCard, showToast, switchTab } from '../ui/navigation.js';
 
 // ===== SINCRONIZAÇÃO COM GOOGLE DRIVE =====
 const GOOGLE_CLIENT_ID = '708031911015-r1ujdi4nug06jsn2fldc26m51fvumamq.apps.googleusercontent.com';
@@ -719,7 +719,7 @@ export function toggleSyncStatusPanel(force) {
   panel.classList.toggle('hidden', !open);
   panel.setAttribute('aria-hidden', String(!open));
   badge.setAttribute('aria-expanded', String(open));
-  if (open) { renderSyncStatusPopover(); if (window.lucide) lucide.createIcons(); }
+  if (open) { pushOverlayHistoryStep('sync-popover'); renderSyncStatusPopover(); if (window.lucide) lucide.createIcons(); }
 }
 export function handleSyncStatusAction() {
   const st = syncState();

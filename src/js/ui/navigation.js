@@ -1,6 +1,6 @@
 // Navegação entre abas/menu, temas em runtime, formatação, diálogos, modais e notificações toast.
 
-import { isPrivacyMode, setIsPrivacyMode } from '../core/state.js';
+import { isAppExited, isPrivacyMode, setIsPrivacyMode } from '../core/state.js';
 import { refreshAllViews, verifyAppPin } from '../core/events.js';
 
 // Temas
@@ -50,11 +50,16 @@ function clearToolbarFocus() {
 // - Somente telas principais entram no array; subtelas retornam para a tela pai.
 // - Sem duplicidade de abas nas recentes (apenas move de posição); 'carteira' é a única
 //   que pode aparecer uma segunda vez após a posição fixa 0.
+// - Cada navegação ou abertura de overlay por gesto real do usuário grava um passo no
+//   window.history (e NUNCA dentro do popstate), evitando que o Chrome Android marque
+//   entradas como skippable (History Manipulation Intervention).
 const MAIN_TABS = new Set(['carteira', 'posicoes', 'adicionar', 'relatorios', 'proventos', 'desempenho', 'conferencia', 'config']);
 const NESTED_SUBTAB_PARENT = { sync: 'banco', 'api-brapi': 'apis' };
 const MAX_RECENT_TABS = 5;
 const tabHistory = ['carteira'];
 let currentTabId = 'carteira';
+let browserHistoryDepth = 0;
+let handlingPopstate = false;
 
 export function getCurrentTabId() {
   return currentTabId;
@@ -64,13 +69,35 @@ export function getTabHistorySnapshot() {
   return tabHistory.slice();
 }
 
-export function ensureBackGuard(tabId = currentTabId) {
+export function getBrowserHistoryDepth() {
+  return browserHistoryDepth;
+}
+
+export function setHandlingPopstate(flag) {
+  handlingPopstate = Boolean(flag);
+}
+
+export function syncBrowserHistoryDepth(state) {
+  if (state && typeof state.depth === 'number' && Number.isFinite(state.depth)) {
+    browserHistoryDepth = Math.max(0, state.depth);
+  } else {
+    browserHistoryDepth = Math.max(0, browserHistoryDepth - 1);
+  }
+}
+
+export function armBackHistory() {
+  if (handlingPopstate || isAppExited || browserHistoryDepth > 0) return;
   try {
-    if (history.state && history.state.ledgerly === 'guard') {
-      history.replaceState({ ledgerly: 'guard', tab: tabId }, '', `#${tabId}`);
-    } else {
-      history.pushState({ ledgerly: 'guard', tab: tabId }, '', `#${tabId}`);
-    }
+    browserHistoryDepth = 1;
+    history.pushState({ ledgerly: 'base', depth: 1, tab: currentTabId }, '', `#${currentTabId}`);
+  } catch (_) {}
+}
+
+export function pushOverlayHistoryStep(tag = 'overlay', tabId = currentTabId) {
+  if (handlingPopstate || isAppExited) return;
+  try {
+    browserHistoryDepth += 1;
+    history.pushState({ ledgerly: 'step', depth: browserHistoryDepth, tag, tab: tabId }, '', `#${tabId}`);
   } catch (_) {}
 }
 
@@ -78,11 +105,22 @@ export function initNavigationHistory() {
   tabHistory.length = 0;
   tabHistory.push('carteira');
   currentTabId = 'carteira';
+  browserHistoryDepth = 0;
   try {
-    history.replaceState({ ledgerly: 'root' }, '', '#carteira');
-    history.pushState({ ledgerly: 'guard', tab: 'carteira' }, '', '#carteira');
+    // Não chama pushState no carregamento (sem gesto do usuário) para não acionar
+    // a proteção anti-hijack do Chrome; a base é armada no primeiro toque real.
+    history.replaceState({ ledgerly: 'root', depth: 0, tab: 'carteira' }, '', '#carteira');
   } catch (_) {}
 }
+
+// No primeiro toque/tecla real enquanto na profundidade 0, arma a entrada base para que
+// o último clique no botão Voltar dispare popstate e abra o fluxo de confirmação de saída.
+document.addEventListener('pointerdown', event => {
+  if (isAppExited) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target && target.closest('#exitAppOverlay')) return;
+  armBackHistory();
+}, true);
 
 function recordMainTab(tabId) {
   if (!MAIN_TABS.has(tabId)) return;
@@ -149,10 +187,11 @@ export function closeTopmostOverlay() {
     return true;
   }
 
-  const syncPanel = document.getElementById('syncStatusPanel');
+  const syncPanel = document.getElementById('syncStatusPopover');
   if (syncPanel && !syncPanel.classList.contains('hidden')) {
     syncPanel.classList.add('hidden');
-    const syncBtn = document.getElementById('syncStatusBtn');
+    syncPanel.setAttribute('aria-hidden', 'true');
+    const syncBtn = document.getElementById('dbStatusBadge');
     if (syncBtn) syncBtn.setAttribute('aria-expanded', 'false');
     return true;
   }
@@ -169,7 +208,6 @@ export function closeTopmostOverlay() {
 export function handleAppBackNavigation() {
   // 1. Primeiro fecha qualquer modal, folha ou menu lateral aberto
   if (closeTopmostOverlay()) {
-    ensureBackGuard(currentTabId);
     return 'handled';
   }
 
@@ -177,7 +215,6 @@ export function handleAppBackNavigation() {
   if (!MAIN_TABS.has(currentTabId)) {
     const target = NESTED_SUBTAB_PARENT[currentTabId] || tabHistory[tabHistory.length - 1] || 'carteira';
     switchTab(target, false);
-    ensureBackGuard(target);
     return 'handled';
   }
 
@@ -186,11 +223,10 @@ export function handleAppBackNavigation() {
     tabHistory.pop();
     const prevTab = tabHistory[tabHistory.length - 1] || 'carteira';
     switchTab(prevTab, false);
-    ensureBackGuard(prevTab);
     return 'handled';
   }
 
-  // 4. Na tela inicial fixa ('carteira') sem histórico anterior
+  // 4. Na tela inicial fixa ('carteira') sem histórico anterior -> acionar fluxo de Sair
   return 'root';
 }
 
@@ -208,7 +244,7 @@ export function toggleSideMenu(open) {
   if (trigger) trigger.setAttribute('aria-expanded', String(shouldOpen));
   document.body.classList.toggle('bottom-sheet-open', shouldOpen);
   if (shouldOpen) {
-    ensureBackGuard(currentTabId);
+    if (!wasOpen) pushOverlayHistoryStep('side-menu', currentTabId);
     if (lastInputWasKeyboard) {
       const closeBtn = panel.querySelector('button[aria-label="Fechar menu"]');
       if (closeBtn) closeBtn.focus();
@@ -229,6 +265,7 @@ export function switchTab(tabId, recordHistory = true) {
   clearToolbarFocus();
   const tabs = ['carteira', 'posicoes', 'ativo', 'adicionar', 'relatorios', 'proventos', 'desempenho', 'conferencia', 'config', 'banco', 'seguranca', 'apis', 'api-brapi', 'temas', 'sync', 'sobre'];
   if (!tabs.includes(tabId)) tabId = 'carteira';
+  const prevTabId = currentTabId;
   currentTabId = tabId;
   tabs.forEach(t => {
     const section = document.getElementById(`tab-${t}`);
@@ -244,9 +281,12 @@ export function switchTab(tabId, recordHistory = true) {
   { const sc = document.getElementById('appScroll'); (sc && sc.scrollTo ? sc : window).scrollTo({ top: 0, behavior: 'smooth' }); }
 
   if (recordHistory) {
+    const changed = prevTabId !== tabId;
     recordMainTab(tabId);
+    if (changed) {
+      pushOverlayHistoryStep('tab:' + tabId, tabId);
+    }
   }
-  ensureBackGuard(tabId);
 
   refreshAllViews();
 }
@@ -354,7 +394,7 @@ export function openConfirmDialog({ title, message, requirePin = false, onConfir
 
   modal.classList.remove('hidden');
   activeConfirmViewportCleanup = attachViewportFit(modal, card);
-  ensureBackGuard();
+  pushOverlayHistoryStep('confirm-dialog', currentTabId);
 
   const closeModal = () => {
     if (activeConfirmViewportCleanup) {
@@ -366,7 +406,10 @@ export function openConfirmDialog({ title, message, requirePin = false, onConfir
   };
 
   const confirmBtn = document.getElementById('dialogConfirmBtn');
-  document.getElementById('dialogCancelBtn').onclick = closeModal;
+  document.getElementById('dialogCancelBtn').onclick = () => {
+    closeModal();
+    if (!handlingPopstate) armBackHistory();
+  };
 
   confirmBtn.onclick = async () => {
     if (requirePin) {
@@ -473,7 +516,7 @@ export function ledgerlyModal({ title, message, password = 0, passwordPlaceholde
     };
     box.appendChild(row); ov.appendChild(box); document.body.appendChild(ov);
     detachViewport = attachViewportFit(ov, box);
-    ensureBackGuard();
+    pushOverlayHistoryStep('modal', currentTabId);
     if (inputs[0]) {
       setTimeout(() => {
         inputs[0].focus();

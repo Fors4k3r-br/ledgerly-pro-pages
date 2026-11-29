@@ -1,6 +1,6 @@
 // Modal de calculadora integrada aos campos numéricos do Ledgerly Pro.
 
-import { showToast } from './navigation.js';
+import { pushOverlayHistoryStep, showToast } from './navigation.js';
 
 let currentCalcTargetId = null;
 let currentCalcExpression = '';
@@ -18,6 +18,7 @@ export function openCalculator(targetInputId, labelText) {
 
   updateCalculatorDisplay();
   document.getElementById('calculatorModal').classList.remove('hidden');
+  pushOverlayHistoryStep('calculator');
   lucide.createIcons();
 }
 

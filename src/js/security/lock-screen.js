@@ -26,7 +26,7 @@ import {
   unlockVaultWithBioKey,
   unlockVaultWithPin
 } from './local-vault.js';
-import { ledgerlyModal, openConfirmDialog, showToast, switchTab, toggleSideMenu } from '../ui/navigation.js';
+import { getBrowserHistoryDepth, ledgerlyModal, openConfirmDialog, showToast, switchTab, toggleSideMenu } from '../ui/navigation.js';
 
 // =========================================================================
 // 1. HASH / VERIFICAÇÃO DE PIN (PBKDF2-SHA256) E CONTROLE DE TENTATIVAS
@@ -830,13 +830,16 @@ function renderExitSteps(steps) {
 
 export function requestExitApp() {
   toggleSideMenu(false);
+  const hasOpenDb = Boolean(db || dailyDb);
   const vaultOn = isLocalVaultActive();
-  const pinOn = isAppLockConfigured();
-  const detail = vaultOn
-    ? 'O aplicativo salvará alterações pendentes, removerá a chave do cofre e os bancos da memória e encerrará a sessão com segurança.'
-    : pinOn
-      ? 'O aplicativo salvará alterações pendentes, bloqueará o acesso e encerrará a sessão com segurança.'
-      : 'O aplicativo salvará alterações pendentes, ocultará os valores da tela e encerrará a sessão com segurança.';
+  const pinOn = hasOpenDb && isAppLockConfigured();
+  const detail = !hasOpenDb
+    ? 'Deseja encerrar o Ledgerly Pro agora?'
+    : vaultOn
+      ? 'O aplicativo salvará alterações pendentes, removerá a chave do cofre e os bancos da memória e encerrará a sessão com segurança.'
+      : pinOn
+        ? 'O aplicativo salvará alterações pendentes, bloqueará o acesso e encerrará a sessão com segurança.'
+        : 'O aplicativo salvará alterações pendentes, ocultará os valores da tela e encerrará a sessão com segurança.';
 
   openConfirmDialog({
     title: 'Sair do Ledgerly Pro?',
@@ -905,10 +908,17 @@ async function executeSafeAppExit() {
   steps[2].status = 'active';
   renderExitSteps(steps);
 
-  // Etapa 3: tenta fechar o PWA; caso o navegador bloqueie window.close(), informa saída segura
+  // Etapa 3: tenta fechar o PWA; no modo instalado (standalone), recua o histórico para encerrar a janela
   await pauseMs(220);
   try { window.close(); } catch (_) {}
-  await pauseMs(260);
+  const isStandalone = Boolean(
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+    || window.navigator.standalone === true
+  );
+  if (isStandalone) {
+    try { history.go(-(getBrowserHistoryDepth() + 1)); } catch (_) {}
+  }
+  await pauseMs(300);
 
   steps[2].label = 'Sessão encerrada com segurança';
   steps[2].status = 'done';

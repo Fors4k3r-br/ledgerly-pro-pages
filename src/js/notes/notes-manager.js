@@ -6,7 +6,7 @@ import { db, stagedNotesQueue, setStagedNotesQueue } from '../core/state.js';
 import { arrayBufferToBase64, escapeSavedNoteText, formatMoney, formatNumber } from '../core/utils.js';
 import { refreshAllViews } from '../core/events.js';
 import { ensureCorretora, onManCorretoraChange, persistSQLiteToIndexedDB, queryAll } from '../core/database.js';
-import { showToast, switchTab } from '../ui/navigation.js';
+import { pushOverlayHistoryStep, showToast, switchTab } from '../ui/navigation.js';
 
 export function setTodayDateOnManualForm() {
   const hoje = new Date();
@@ -629,6 +629,7 @@ export function viewSavedNote(id) {
       renderPdfPages(box, bytes).catch(() => { box.textContent = ''; box.append(el('p', 'text-xs text-slate-500', 'Não foi possível exibir o PDF aqui. Use “Baixar PDF” para abrir em outro aplicativo.')); }); }, 30);
   } else { box.append(el('p', 'text-xs text-slate-500', 'O PDF original não está guardado nesta nota.')); secPdf.append(ph, box); }
   wrap.append(head, secOps, secTot, secPdf); ov.append(wrap); document.body.append(ov); document.body.style.overflow = 'hidden';
+  pushOverlayHistoryStep('note-viewer');
 }
 export function renderSavedNotesHistory() {
   const listEl = document.getElementById('savedNotesList');

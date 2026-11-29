@@ -3,9 +3,18 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.53',
-  build: 77,
+  version: '1.4.54',
+  build: 78,
   entries: [
+    {
+      version: '1.4.54',
+      date: '2026-11-29',
+      notes: [
+        'Correção do botão Voltar no Android (Chrome/Edge PWA): cada navegação de aba/subtela ou abertura de overlay/modal grava um passo real durante o gesto do usuário (sem nunca chamar history.pushState dentro do popstate), evitando a intervenção anti-hijack do Chrome que fazia o botão Voltar funcionar só uma vez e fechar o app na segunda.',
+        'Último clique do botão Voltar integrado ao botão Sair: ao retornar até a Carteira fixa e apertar Voltar novamente, o app abre exatamente a confirmação e a tela de encerramento seguro passo a passo do menu Sair (salvando pendências, limpando chave/bancos da memória e encerrando a janela).',
+        'Ajustes de camadas: corrigido o fechamento do painel de sincronização (syncStatusPopover) pelo Voltar e elevado #customDialogModal para z-[200] para aparecer sempre acima da tela de bloqueio.'
+      ]
+    },
     {
       version: '1.4.53',
       date: '2026-11-29',

@@ -6,7 +6,7 @@ import { refreshAllViews } from '../core/events.js';
 import { getSetting, persistSQLiteToIndexedDB, queryAll } from '../core/database.js';
 import { getConsolidatedPositions } from '../portfolio/positions.js';
 import { buildDividendCalendar } from './calendar.js';
-import { openConfirmDialog, showToast, themeRgb } from '../ui/navigation.js';
+import { openConfirmDialog, pushOverlayHistoryStep, showToast, themeRgb } from '../ui/navigation.js';
 
 // =========================================================================
 // ESTADO DO CALENDÁRIO DE PROVENTOS (agenda via dividendos.json)
@@ -529,6 +529,7 @@ export function openProvSheet(prefilled = false) {
   const titleEl = document.getElementById('provSheetTitle');
   if (titleEl) titleEl.textContent = prefilled ? 'Confirmar provento' : 'Novo provento';
   s.classList.remove('hidden');
+  pushOverlayHistoryStep('prov-sheet');
   const el = document.getElementById('provBruto'); if (el) setTimeout(() => el.focus(), 50);
 }
 export function closeProvSheet() { const s = document.getElementById('provSheet'); if (s) s.classList.add('hidden'); }

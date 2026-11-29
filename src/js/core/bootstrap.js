@@ -7,45 +7,35 @@ import { setTodayDateOnManualForm } from '../notes/notes-manager.js';
 import { loadBrapiSettingsToUI, syncAllQuotesFromBrapi } from '../portfolio/brapi.js';
 import { captureDailyPortfolioSnapshot } from '../portfolio/positions.js';
 import { maybeShowWhatsNew } from '../pwa/updates-and-sw.js';
-import { checkLockScreenOnStartup, initAutoLockWatchers, unlockLocalVaultOnStartup } from '../security/lock-screen.js';
+import { checkLockScreenOnStartup, initAutoLockWatchers, requestExitApp, unlockLocalVaultOnStartup } from '../security/lock-screen.js';
 import { syncOnStart } from '../sync/google-drive.js';
-import { closeTopmostModalOnly, ensureBackGuard, handleAppBackNavigation, initNavigationHistory, showToast } from '../ui/navigation.js';
-
-let lastBackPressTime = 0;
-
-function handleDoubleBackToExit() {
-  const now = Date.now();
-  if (now - lastBackPressTime < 2500) {
-    history.back();
-    return;
-  }
-  lastBackPressTime = now;
-  showToast('Pressione mais uma vez para sair do aplicativo.', 'info');
-  ensureBackGuard();
-}
+import { closeTopmostModalOnly, handleAppBackNavigation, initNavigationHistory, setHandlingPopstate, syncBrowserHistoryDepth } from '../ui/navigation.js';
 
 // Intercepta o botão "Voltar" do celular imediatamente (fora do DOMContentLoaded),
 // sem depender da conclusão de sync, desbloqueio ou cotações.
-window.addEventListener('popstate', () => {
+window.addEventListener('popstate', (event) => {
+  syncBrowserHistoryDepth(event.state);
   if (isAppExited) return;
 
-  // Nunca navega entre abas por trás da tela de bloqueio.
-  const lockScreen = document.getElementById('lockScreen');
-  if (lockScreen && !lockScreen.classList.contains('hidden')) {
-    if (closeTopmostModalOnly()) {
-      ensureBackGuard();
+  setHandlingPopstate(true);
+  try {
+    // Nunca navega entre abas por trás da tela de bloqueio.
+    const lockScreen = document.getElementById('lockScreen');
+    if (lockScreen && !lockScreen.classList.contains('hidden')) {
+      if (closeTopmostModalOnly()) return;
+      requestExitApp();
       return;
     }
-    handleDoubleBackToExit();
-    return;
-  }
 
-  const outcome = handleAppBackNavigation();
-  if (outcome === 'handled') {
-    lastBackPressTime = 0;
-    return;
+    const outcome = handleAppBackNavigation();
+    if (outcome === 'handled') return;
+
+    // Último clique no botão Voltar (já na tela inicial fixa) abre exatamente o mesmo
+    // fluxo de confirmação e encerramento seguro do botão "Sair" do menu.
+    requestExitApp();
+  } finally {
+    setHandlingPopstate(false);
   }
-  handleDoubleBackToExit();
 });
 
 // Inicialização ao carregar a página
