@@ -3,9 +3,18 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.56',
-  build: 80,
+  version: '1.4.57',
+  build: 81,
   entries: [
+    {
+      version: '1.4.57',
+      date: '2026-11-29',
+      notes: [
+        'Confirmação e exclusão inteligente de operações e notas (positions.js + notes-manager.js): excluir uma operação agora pede confirmação — se ela for a única da nota, oferece remover operação e nota juntas para liberar reimportação; se houver outros ativos na mesma nota, preserva a nota intacta. Excluir uma nota salva no histórico também passa a exigir confirmação listando quantas operações e ativos vinculados serão removidos.',
+        'Reimportação inteligente de PDF ("Completar nota"): ao reimportar uma nota cujo número de controle já existe no banco, o app compara as operações do PDF com as já salvas e, caso falte algum ativo excluído por engano, envia para conferência somente as operações faltantes (preservando os demais ativos e o rateio original de taxas/IRRF).',
+        'Restauração em 1 toque pelo PDF arquivado: ao abrir qualquer nota salva (pelo histórico ou pelos alertas da aba Conferência), o app verifica automaticamente o PDF guardado no banco e, se detectar operações ausentes, exibe o botão "Restaurar operações faltantes".'
+      ]
+    },
     {
       version: '1.4.56',
       date: '2026-11-29',

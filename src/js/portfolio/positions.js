@@ -7,7 +7,7 @@ import { autoHideTooltipPlugin, escapeSavedNoteText, formatMoney, formatNumber, 
 import { refreshAllViews, registerFreshInstallResetHandler, requestQuotesSync } from '../core/events.js';
 import { getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase } from '../core/database.js';
 import { isLocalEmpty, syncState } from '../sync/google-drive.js';
-import { ledgerlyModal, showToast, switchTab, themeRgb } from '../ui/navigation.js';
+import { ledgerlyModal, openConfirmDialog, showToast, switchTab, themeRgb } from '../ui/navigation.js';
 
 let portfolioChart = null;
 
@@ -598,11 +598,88 @@ export async function updateTickerQuote(ticker) {
   showToast(`Cotação de ${ticker} atualizada!`, 'success');
 }
 
-export async function deleteSingleOperation(opId) {
-  db.run('DELETE FROM operacoes WHERE id = ?', [opId]);
+async function performDeleteSingleOperation(op, note, deleteNoteToo) {
+  if (isAppExited || !db) return;
+  db.run('BEGIN TRANSACTION;');
+  try {
+    db.run('DELETE FROM operacoes WHERE id = ?', [op.id]);
+    if (deleteNoteToo && note) {
+      const remaining = Number(queryAll('SELECT COUNT(*) AS n FROM operacoes WHERE nota_id = ?', [note.id])[0]?.n || 0);
+      if (remaining === 0) {
+        db.run('DELETE FROM notas_corretagem WHERE id = ?', [note.id]);
+      }
+    }
+    db.run('COMMIT;');
+  } catch (err) {
+    try { db.run('ROLLBACK;'); } catch (_) {}
+    console.error('Erro ao excluir operação:', err);
+    showToast('Não foi possível excluir a operação.', 'error');
+    return;
+  }
   await persistSQLiteToIndexedDB();
   refreshAllViews();
-  showToast('Operação removida.', 'info');
+  if (deleteNoteToo && note) {
+    showToast(`Operação e Nota ${note.numero_controle} excluídas.`, 'info');
+  } else if (note) {
+    showToast(`Operação removida. A Nota ${note.numero_controle} continua salva no histórico.`, 'info');
+  } else {
+    showToast('Operação removida.', 'info');
+  }
+}
+
+export async function deleteSingleOperation(opId) {
+  if (isAppExited || !db) return;
+  const op = queryAll(
+    `SELECT id, nota_id, numero_nota, data_operacao, ticker, tipo_ordem, quantidade, preco_unitario, valor_operacao
+     FROM operacoes WHERE id = ?`,
+    [Number(opId)]
+  )[0];
+  if (!op) return;
+
+  const tipoLabel = op.tipo_ordem === 'V' ? 'Venda' : 'Compra';
+  const opSummary = `${tipoLabel} de ${formatNumber(op.quantidade)} ${op.ticker} × ${formatMoney(op.preco_unitario)} (${op.data_operacao})`;
+  const note = op.nota_id
+    ? queryAll('SELECT id, numero_controle, data_pregao FROM notas_corretagem WHERE id = ?', [op.nota_id])[0]
+    : null;
+
+  if (!note) {
+    openConfirmDialog({
+      title: 'Excluir operação?',
+      message: `${opSummary}\n\nEsta ação remove o lançamento da carteira e recalcula o preço médio.`,
+      requirePin: false,
+      onConfirm: () => performDeleteSingleOperation(op, null, false)
+    });
+    return;
+  }
+
+  const othersCount = Number(
+    queryAll('SELECT COUNT(*) AS n FROM operacoes WHERE nota_id = ? AND id <> ?', [note.id, op.id])[0]?.n || 0
+  );
+
+  if (othersCount === 0) {
+    const choice = await ledgerlyModal({
+      title: `Excluir operação da Nota ${note.numero_controle}?`,
+      message: `${opSummary}\n\nEsta é a única operação vinculada à Nota ${note.numero_controle} (${note.data_pregao}).\n\nSe excluir a nota junto, você poderá reimportar o PDF normalmente depois. Se mantiver a nota, ainda poderá restaurar a operação pelo PDF salvo ou reimportando o arquivo.`,
+      buttons: [
+        { label: 'Excluir operação e nota (Recomendado)', value: 'both', primary: true },
+        { label: 'Excluir apenas a operação', value: 'op_only' },
+        { label: 'Cancelar', value: 'cancel' }
+      ]
+    });
+    if (choice.value === 'both') {
+      await performDeleteSingleOperation(op, note, true);
+    } else if (choice.value === 'op_only') {
+      await performDeleteSingleOperation(op, note, false);
+    }
+    return;
+  }
+
+  openConfirmDialog({
+    title: `Excluir operação da Nota ${note.numero_controle}?`,
+    message: `${opSummary}\n\nA Nota ${note.numero_controle} possui mais ${othersCount} ${othersCount === 1 ? 'operação vinculada' : 'operações vinculadas'} e continuará salva no histórico.\n\nSe excluir por engano, você poderá restaurar somente esta operação abrindo a nota salva ou reimportando o PDF.`,
+    requirePin: false,
+    onConfirm: () => performDeleteSingleOperation(op, note, false)
+  });
 }
 
 export function setPositionsCorretora() { renderPositionsExpandableCards(); }

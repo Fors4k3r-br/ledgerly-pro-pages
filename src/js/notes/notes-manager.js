@@ -2,11 +2,11 @@
 
 import { extractTextFromPDFBuffer, renderPdfPages } from './pdf-reader.js';
 import { parseSinacorNote } from './note-parser.js';
-import { db, stagedNotesQueue, setStagedNotesQueue } from '../core/state.js';
+import { db, isAppExited, stagedNotesQueue, setStagedNotesQueue } from '../core/state.js';
 import { arrayBufferToBase64, escapeSavedNoteText, formatMoney, formatNumber } from '../core/utils.js';
 import { refreshAllViews } from '../core/events.js';
 import { ensureCorretora, onManCorretoraChange, persistSQLiteToIndexedDB, queryAll } from '../core/database.js';
-import { pushOverlayHistoryStep, showToast, switchTab } from '../ui/navigation.js';
+import { openConfirmDialog, pushOverlayHistoryStep, showToast, switchTab } from '../ui/navigation.js';
 
 export function setTodayDateOnManualForm() {
   const hoje = new Date();
@@ -75,8 +75,11 @@ export async function handlePdfSelection(event, mode) {
 
   isImportingPdfs = true;
   setPdfImportUiBusy(true);
+  const dupAlertEl = document.getElementById('duplicateNotesAlert');
+  if (dupAlertEl) dupAlertEl.classList.add('hidden');
   const skippedDuplicates = [];
   const newlyParsedNotes = [];
+  let completedNotesCount = 0;
   let errorCount = 0;
 
   try {
@@ -93,6 +96,7 @@ export async function handlePdfSelection(event, mode) {
     await nextPaintFrame();
 
     for (let i = 0; i < files.length; i++) {
+      if (isAppExited || !db) break;
       const file = files[i];
       updatePdfImportProgress({
         visible: true,
@@ -111,17 +115,38 @@ export async function handlePdfSelection(event, mode) {
         const extractedText = await extractTextFromPDFBuffer(arrayBuffer);
         const parsedNote = parseSinacorNote(extractedText, file.name, base64Pdf);
 
-        // Verifica no SQLite se o numero_controle já foi importado antes
-        if (isNoteAlreadyInSQLite(parsedNote.numero_controle)) {
-          skippedDuplicates.push(`${parsedNote.numero_controle} (${file.name})`);
-          continue;
-        }
-
-        // Evita duplicidade dentro do próprio lote atual
+        // Evita duplicidade dentro do próprio lote atual ou fila de conferência
         const alreadyInStaging = stagedNotesQueue.some(n => n.numero_controle === parsedNote.numero_controle) ||
                                  newlyParsedNotes.some(n => n.numero_controle === parsedNote.numero_controle);
         if (alreadyInStaging) {
           skippedDuplicates.push(`${parsedNote.numero_controle} (Duplicado na pasta)`);
+          continue;
+        }
+
+        // Verifica no SQLite se o numero_controle já foi importado antes;
+        // se faltarem operações (ex.: ativo excluído por engano), prepara complemento só com as faltantes.
+        const existingNote = getNoteInSQLite(parsedNote.numero_controle);
+        if (existingNote) {
+          const existingOps = queryAll(
+            'SELECT id, ticker, tipo_ordem, quantidade, preco_unitario, valor_operacao FROM operacoes WHERE nota_id = ? ORDER BY id',
+            [existingNote.id]
+          );
+          const missingOps = findMissingNoteOperations(parsedNote.operacoes, existingOps);
+          if (missingOps.length === 0) {
+            skippedDuplicates.push(`${parsedNote.numero_controle} (${file.name})`);
+            continue;
+          }
+          newlyParsedNotes.push({
+            ...parsedNote,
+            operacoes: missingOps,
+            isCompletion: true,
+            existingNotaId: existingNote.id,
+            existingCorretoraId: existingNote.corretora_id ?? null,
+            existingHasPdf: Boolean(existingNote.arquivo_base64),
+            existingOpsCount: existingOps.length,
+            totalNoteOpsCount: parsedNote.operacoes.length
+          });
+          completedNotesCount++;
           continue;
         }
 
@@ -143,11 +168,11 @@ export async function handlePdfSelection(event, mode) {
       }
     }
 
-    // Exibe alerta se alguma nota foi barrada por já constar no banco
+    // Exibe alerta se alguma nota foi barrada por já estar completa no banco
     if (skippedDuplicates.length > 0) {
       const alertBox = document.getElementById('duplicateNotesAlert');
       const listEl = document.getElementById('duplicateNotesList');
-      listEl.innerHTML = skippedDuplicates.map(item => `<li>Nota <strong>${escapeSavedNoteText(item)}</strong> ignorada (já consta no banco de dados).</li>`).join('');
+      listEl.innerHTML = skippedDuplicates.map(item => `<li>Nota <strong>${escapeSavedNoteText(item)}</strong> ignorada (já consta completa no banco de dados).</li>`).join('');
       alertBox.classList.remove('hidden');
       showToast(`${skippedDuplicates.length} nota(s) já existente(s) ignorada(s).`, 'info');
     }
@@ -155,7 +180,13 @@ export async function handlePdfSelection(event, mode) {
     if (newlyParsedNotes.length > 0) {
       stagedNotesQueue.push(...newlyParsedNotes);
       renderStagingScreen();
-      showToast(`${newlyParsedNotes.length} nota(s) carregada(s) para conferência!`, 'success');
+      if (completedNotesCount === newlyParsedNotes.length) {
+        showToast(`${completedNotesCount} nota(s) com operações faltantes carregada(s) para restauração!`, 'success');
+      } else if (completedNotesCount > 0) {
+        showToast(`${newlyParsedNotes.length} nota(s) carregada(s) para conferência (${completedNotesCount} complemento de nota existente)!`, 'success');
+      } else {
+        showToast(`${newlyParsedNotes.length} nota(s) carregada(s) para conferência!`, 'success');
+      }
     }
   } finally {
     updatePdfImportProgress({ visible: false });
@@ -164,9 +195,74 @@ export async function handlePdfSelection(event, mode) {
   }
 }
 
-function isNoteAlreadyInSQLite(numeroControle) {
-  const existing = queryAll('SELECT id FROM notas_corretagem WHERE numero_controle = ?', [numeroControle.trim()]);
-  return existing.length > 0;
+function getNoteInSQLite(numeroControle) {
+  return queryAll(
+    'SELECT id, numero_controle, data_pregao, corretora_id, nome_arquivo, arquivo_base64 FROM notas_corretagem WHERE numero_controle = ?',
+    [String(numeroControle || '').trim()]
+  )[0] || null;
+}
+
+function normalizeOpTicker(ticker) {
+  return String(ticker || '').toUpperCase().trim().replace(/F$/, '');
+}
+
+function strictOpKey(op) {
+  return [
+    normalizeOpTicker(op.ticker),
+    String(op.tipo_ordem || 'C').toUpperCase().trim(),
+    (Number(op.quantidade) || 0).toFixed(6),
+    (Number(op.preco_unitario) || 0).toFixed(4)
+  ].join('|');
+}
+
+// Compara as operações extraídas do PDF com as já gravadas na nota (multiconjunto),
+// preservando ordens parciais idênticas e tolerando arredondamentos mínimos de 1–2 centavos.
+export function findMissingNoteOperations(parsedOps, existingOps) {
+  const pool = (existingOps || []).map((op, idx) => ({
+    idx,
+    used: false,
+    key: strictOpKey(op),
+    ticker: normalizeOpTicker(op.ticker),
+    tipo: String(op.tipo_ordem || 'C').toUpperCase().trim(),
+    qtd: Number(op.quantidade) || 0,
+    preco: Number(op.preco_unitario) || 0,
+    valor: Number(op.valor_operacao) || 0
+  }));
+
+  const unmatched = [];
+  // 1ª passada: casamento exato (ticker + tipo + quantidade + preço)
+  for (const op of (parsedOps || [])) {
+    const key = strictOpKey(op);
+    const match = pool.find(item => !item.used && item.key === key);
+    if (match) {
+      match.used = true;
+    } else {
+      unmatched.push(op);
+    }
+  }
+
+  // 2ª passada: casamento flexível (pequenas diferenças de arredondamento manual na conferência)
+  const missing = [];
+  for (const op of unmatched) {
+    const ticker = normalizeOpTicker(op.ticker);
+    const tipo = String(op.tipo_ordem || 'C').toUpperCase().trim();
+    const qtd = Number(op.quantidade) || 0;
+    const preco = Number(op.preco_unitario) || 0;
+    const valor = Number(op.valor_operacao) || 0;
+    const match = pool.find(item =>
+      !item.used
+      && item.ticker === ticker
+      && item.tipo === tipo
+      && Math.abs(item.qtd - qtd) < 1e-4
+      && (Math.abs(item.preco - preco) <= 0.02 || Math.abs(item.valor - valor) <= 0.05)
+    );
+    if (match) {
+      match.used = true;
+    } else {
+      missing.push(op);
+    }
+  }
+  return missing;
 }
 
 // =========================================================================
@@ -191,9 +287,10 @@ export function renderStagingScreen() {
         <div class="min-w-0 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
             <span class="px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 font-mono text-xs font-bold">
-              Nr. Nota: ${note.numero_controle}
+              Nr. Nota: ${escapeSavedNoteText(note.numero_controle)}
             </span>
-            <span class="text-xs font-mono text-slate-300">Pregão: ${note.data_pregao}</span>
+            ${note.isCompletion ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-bold">Complemento</span>` : ''}
+            <span class="text-xs font-mono text-slate-300">Pregão: ${escapeSavedNoteText(note.data_pregao)}</span>
             ${(Number(note.irrf) || 0) > 0 ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-mono text-[10px] font-bold">IRRF: ${formatMoney(note.irrf)}</span>` : ''}
           </div>
           <p class="text-xs text-slate-400 break-words">${escapeSavedNoteText(note.corretora_nome || 'Corretora não identificada')}</p>
@@ -208,9 +305,11 @@ export function renderStagingScreen() {
         </button>
       </div>
 
-      ${(note.avisos_conferencia && note.avisos_conferencia.length)
-        ? `<div role="alert" class="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 space-y-1"><strong class="block text-amber-300">⚠ Confira esta nota antes de salvar</strong>${note.avisos_conferencia.map(a => `<p>${escapeSavedNoteText(a)}</p>`).join('')}</div>`
-        : `<div class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">✔ Totais conferem com a nota</div>`}
+      ${note.isCompletion
+        ? `<div class="rounded-xl border border-indigo-500/40 bg-indigo-500/15 p-3 text-xs text-indigo-200 space-y-1"><strong class="block text-indigo-300">Restaurando operações faltantes na nota existente</strong><p>Esta nota já possui ${Number(note.existingOpsCount) || 0} operação(ões) salva(s) de ${Number(note.totalNoteOpsCount) || note.operacoes.length}. Serão adicionadas somente as ${note.operacoes.length} operação(ões) abaixo, preservando os demais ativos e o rateio original de taxas.</p></div>`
+        : ((note.avisos_conferencia && note.avisos_conferencia.length)
+          ? `<div role="alert" class="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 space-y-1"><strong class="block text-amber-300">⚠ Confira esta nota antes de salvar</strong>${note.avisos_conferencia.map(a => `<p>${escapeSavedNoteText(a)}</p>`).join('')}</div>`
+          : `<div class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">✔ Totais conferem com a nota</div>`)}
 
       <div class="space-y-3">
         ${note.operacoes.map((op, opIdx) => `
@@ -439,11 +538,56 @@ export async function commitStagedNotesToSQLite() {
   await nextPaintFrame();
 
   let importedCount = 0;
+  let completedCount = 0;
+  let restoredOpsTotal = 0;
   try {
+    if (isAppExited || !db) return;
     db.run('BEGIN TRANSACTION;');
 
     for (const note of stagedNotesQueue) {
-      if (isNoteAlreadyInSQLite(note.numero_controle)) {
+      const existingNote = getNoteInSQLite(note.numero_controle);
+
+      if (existingNote) {
+        if (!note.isCompletion || !note.operacoes || note.operacoes.length === 0) {
+          continue;
+        }
+        const corretoraId = existingNote.corretora_id ?? ensureCorretora(note.corretora_nome, note.corretora_cnpj);
+        if (!existingNote.arquivo_base64 && note.arquivo_base64) {
+          db.run(
+            `UPDATE notas_corretagem SET arquivo_base64 = ?, nome_arquivo = COALESCE(NULLIF(nome_arquivo, ''), ?) WHERE id = ?`,
+            [note.arquivo_base64, note.nome_arquivo || '', existingNote.id]
+          );
+        }
+        if (!existingNote.corretora_id && corretoraId) {
+          db.run('UPDATE notas_corretagem SET corretora_id = ? WHERE id = ?', [corretoraId, existingNote.id]);
+        }
+        for (const op of note.operacoes) {
+          db.run(
+            `INSERT INTO operacoes (
+              nota_id, numero_nota, data_operacao, ticker, especificacao,
+              tipo_ordem, quantidade, preco_unitario, valor_operacao,
+              taxa_cblc, taxa_bovespa, taxa_corretagem, irrf, corretora_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              existingNote.id,
+              existingNote.numero_controle,
+              note.data_pregao || existingNote.data_pregao,
+              (op.ticker || 'ATIVO').toUpperCase().trim(),
+              op.especificacao || op.ticker,
+              op.tipo_ordem || 'C',
+              Number(op.quantidade) || 0,
+              Number(op.preco_unitario) || 0,
+              Number(op.valor_operacao) || 0,
+              Number(op.taxa_cblc) || 0,
+              Number(op.taxa_bovespa) || 0,
+              Number(op.taxa_corretagem) || 0,
+              Math.max(0, Number(op.irrf) || 0),
+              corretoraId
+            ]
+          );
+        }
+        completedCount++;
+        restoredOpsTotal += note.operacoes.length;
         continue;
       }
 
@@ -510,7 +654,13 @@ export async function commitStagedNotesToSQLite() {
     setStagedNotesQueue([]);
     renderStagingScreen();
     refreshAllViews();
-    showToast(`${importedCount} nota(s) gravada(s) no banco de dados com sucesso!`, 'success');
+    if (importedCount > 0 && completedCount > 0) {
+      showToast(`${importedCount} nota(s) gravada(s) e ${restoredOpsTotal} operação(ões) restaurada(s) em ${completedCount} nota(s)!`, 'success');
+    } else if (completedCount > 0) {
+      showToast(`${restoredOpsTotal} operação(ões) restaurada(s) em ${completedCount} nota(s) existente(s)!`, 'success');
+    } else {
+      showToast(`${importedCount} nota(s) gravada(s) no banco de dados com sucesso!`, 'success');
+    }
     switchTab('carteira');
   } catch (err) {
     try { db.run('ROLLBACK;'); } catch (_) {}
@@ -587,12 +737,72 @@ function downloadPdfBytes(bytes, name) {
   const a = document.createElement('a'); a.href = url; a.download = name || 'nota-de-corretagem.pdf';
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-// Tela de leitura da nota salva: operações, taxas e o PDF original
-export function viewSavedNote(id) {
-  const n = queryAll(`SELECT id, numero_controle, data_pregao, nome_arquivo, valor_operacoes, total_cblc_bruto, taxa_cblc, taxa_bovespa, taxa_corretagem, COALESCE(irrf, 0) AS irrf, valor_liquido_nota, arquivo_base64,
+async function restoreMissingOpsFromArchivedNote(noteRow, parsedNote) {
+  if (isAppExited || !db) return;
+  const freshOps = queryAll(
+    'SELECT id, ticker, tipo_ordem, quantidade, preco_unitario, valor_operacao FROM operacoes WHERE nota_id = ? ORDER BY id',
+    [noteRow.id]
+  );
+  const toInsert = findMissingNoteOperations(parsedNote.operacoes, freshOps);
+  if (!toInsert.length) {
+    showToast('Todas as operações desta nota já estão na carteira.', 'info');
+    viewSavedNote(noteRow.id, { replace: true });
+    return;
+  }
+
+  db.run('BEGIN TRANSACTION;');
+  try {
+    const corretoraId = noteRow.corretora_id ?? ensureCorretora(parsedNote.corretora_nome, parsedNote.corretora_cnpj);
+    if (!noteRow.corretora_id && corretoraId) {
+      db.run('UPDATE notas_corretagem SET corretora_id = ? WHERE id = ?', [corretoraId, noteRow.id]);
+    }
+    for (const op of toInsert) {
+      db.run(
+        `INSERT INTO operacoes (
+          nota_id, numero_nota, data_operacao, ticker, especificacao,
+          tipo_ordem, quantidade, preco_unitario, valor_operacao,
+          taxa_cblc, taxa_bovespa, taxa_corretagem, irrf, corretora_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          noteRow.id,
+          noteRow.numero_controle,
+          noteRow.data_pregao || parsedNote.data_pregao,
+          (op.ticker || 'ATIVO').toUpperCase().trim(),
+          op.especificacao || op.ticker,
+          op.tipo_ordem || 'C',
+          Number(op.quantidade) || 0,
+          Number(op.preco_unitario) || 0,
+          Number(op.valor_operacao) || 0,
+          Number(op.taxa_cblc) || 0,
+          Number(op.taxa_bovespa) || 0,
+          Number(op.taxa_corretagem) || 0,
+          Math.max(0, Number(op.irrf) || 0),
+          corretoraId
+        ]
+      );
+    }
+    db.run('COMMIT;');
+  } catch (err) {
+    try { db.run('ROLLBACK;'); } catch (_) {}
+    console.error('Erro ao restaurar operações da nota arquivada:', err);
+    showToast('Não foi possível restaurar as operações desta nota.', 'error');
+    return;
+  }
+
+  await persistSQLiteToIndexedDB();
+  refreshAllViews();
+  showToast(`${toInsert.length} operação(ões) restaurada(s) na Nota ${noteRow.numero_controle}!`, 'success');
+  if (document.getElementById('noteViewer')) {
+    viewSavedNote(noteRow.id, { replace: true });
+  }
+}
+
+// Tela de leitura da nota salva: operações, restauração a partir do PDF arquivado, taxas e visualização do PDF
+export function viewSavedNote(id, options = {}) {
+  const n = queryAll(`SELECT id, numero_controle, data_pregao, nome_arquivo, corretora_id, valor_operacoes, total_cblc_bruto, taxa_cblc, taxa_bovespa, taxa_corretagem, COALESCE(irrf, 0) AS irrf, valor_liquido_nota, arquivo_base64,
     (SELECT nome FROM corretoras c WHERE c.id = notas_corretagem.corretora_id) AS corretora_nome FROM notas_corretagem WHERE id = ?`, [Number(id)])[0];
   if (!n) { showToast('Nota não encontrada.', 'error'); return; }
-  const ops = queryAll('SELECT tipo_ordem, ticker, quantidade, preco_unitario, valor_operacao FROM operacoes WHERE nota_id = ? ORDER BY id', [n.id]);
+  const ops = queryAll('SELECT id, tipo_ordem, ticker, quantidade, preco_unitario, valor_operacao FROM operacoes WHERE nota_id = ? ORDER BY id', [n.id]);
   const el = (tag, cls, txt) => { const x = document.createElement(tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
   const row = (l, v, strong) => { const r = el('div', 'flex items-baseline justify-between gap-3 py-1.5'); r.append(el('span', 'text-xs text-slate-400', l), el('span', 'text-xs font-mono text-right ' + (strong ? 'font-bold text-white' : 'text-slate-200'), v)); return r; };
   const old = document.getElementById('noteViewer'); if (old) old.remove();
@@ -603,7 +813,8 @@ export function viewSavedNote(id) {
   const close = el('button', 'shrink-0 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold', 'Fechar'); close.type = 'button';
   const shut = () => { ov.remove(); document.body.style.overflow = ''; };
   close.onclick = shut; head.append(ttl, close);
-  const secOps = el('section', 'space-y-1'); secOps.append(el('h3', 'text-[11px] font-bold uppercase tracking-wider text-slate-500', `Operações (${ops.length})`));
+  const secOps = el('section', 'space-y-2'); secOps.append(el('h3', 'text-[11px] font-bold uppercase tracking-wider text-slate-500', `Operações (${ops.length})`));
+  const restoreSlot = el('div', 'hidden');
   const list = el('div', 'divide-y divide-slate-800/70 rounded-2xl bg-slate-900/70 border border-slate-800 px-3');
   if (!ops.length) list.append(el('p', 'py-3 text-xs text-slate-500', 'Nenhuma operação vinculada a esta nota.'));
   ops.forEach(o => {
@@ -612,7 +823,7 @@ export function viewSavedNote(id) {
     const rt = el('div', 'text-right shrink-0'); rt.append(el('p', 'text-xs font-mono text-slate-300', `${formatNumber(o.quantidade)} × ${formatMoney(o.preco_unitario)}`), el('p', 'text-xs font-mono font-bold text-white', formatMoney(o.valor_operacao)));
     r.append(l, rt); list.append(r);
   });
-  secOps.append(list);
+  secOps.append(restoreSlot, list);
   const secTot = el('section', 'space-y-1'); secTot.append(el('h3', 'text-[11px] font-bold uppercase tracking-wider text-slate-500', 'Valores da nota'));
   const tot = el('div', 'divide-y divide-slate-800/70 rounded-2xl bg-slate-900/70 border border-slate-800 px-3');
   tot.append(row('Valor das operações', formatMoney(n.valor_operacoes)), row('Total CBLC bruto', formatMoney(n.total_cblc_bruto)), row('Taxa CBLC', formatMoney(n.taxa_cblc)), row('Taxa Bovespa', formatMoney(n.taxa_bovespa)), row('Corretagem / despesas', formatMoney(n.taxa_corretagem)), row('IRRF Ret. Fonte', formatMoney(n.irrf || 0)), row('Líquido da nota', formatMoney(n.valor_liquido_nota), true));
@@ -625,11 +836,53 @@ export function viewSavedNote(id) {
     dl.onclick = () => { if (bytes) downloadPdfBytes(bytes, n.nome_arquivo); else showToast('PDF indisponível.', 'error'); };
     ph.append(dl); box.append(el('p', 'text-xs text-slate-500', 'Carregando PDF…'));
     secPdf.append(ph, box);
-    setTimeout(() => { if (!bytes) { box.textContent = 'Não foi possível ler o PDF guardado.'; return; }
-      renderPdfPages(box, bytes).catch(() => { box.textContent = ''; box.append(el('p', 'text-xs text-slate-500', 'Não foi possível exibir o PDF aqui. Use “Baixar PDF” para abrir em outro aplicativo.')); }); }, 30);
+    setTimeout(() => {
+      if (!bytes) { box.textContent = 'Não foi possível ler o PDF guardado.'; return; }
+      renderPdfPages(box, bytes).catch(() => { box.textContent = ''; box.append(el('p', 'text-xs text-slate-500', 'Não foi possível exibir o PDF aqui. Use “Baixar PDF” para abrir em outro aplicativo.')); });
+      // Compara silenciosamente o PDF arquivado com as operações atuais da nota para oferecer restauração em 1 toque
+      (async () => {
+        try {
+          const text = await extractTextFromPDFBuffer(bytes);
+          if (!ov.isConnected || isAppExited || !db) return;
+          const parsedNote = parseSinacorNote(text, n.nome_arquivo || `nota_${n.numero_controle}.pdf`, '');
+          const missingOps = findMissingNoteOperations(parsedNote.operacoes, ops);
+          if (!missingOps.length || !ov.isConnected) return;
+
+          restoreSlot.className = 'rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2.5';
+          restoreSlot.textContent = '';
+          restoreSlot.append(
+            el('p', 'text-xs font-bold text-amber-300', `${missingOps.length} ${missingOps.length === 1 ? 'operação faltante' : 'operações faltantes'} em relação ao PDF original`),
+            el('p', 'text-[11px] text-amber-200', 'Você pode restaurar apenas os lançamentos ausentes abaixo com o rateio original de taxas, sem duplicar os demais ativos desta nota.')
+          );
+          const previewList = el('div', 'space-y-1 text-[11px] font-mono text-slate-200');
+          missingOps.forEach(mo => {
+            const tipoTxt = mo.tipo_ordem === 'V' ? 'Venda' : 'Compra';
+            previewList.append(el('p', '', `• ${tipoTxt} ${formatNumber(mo.quantidade)} ${mo.ticker} × ${formatMoney(mo.preco_unitario)}`));
+          });
+          restoreSlot.append(previewList);
+
+          const restoreBtn = el('button', 'w-full py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition', 'Restaurar operações faltantes');
+          restoreBtn.type = 'button';
+          restoreBtn.onclick = () => {
+            const lines = missingOps.map(mo => `• ${mo.tipo_ordem === 'V' ? 'Venda' : 'Compra'} de ${formatNumber(mo.quantidade)} ${mo.ticker} × ${formatMoney(mo.preco_unitario)}`);
+            openConfirmDialog({
+              title: `Restaurar operações da Nota ${n.numero_controle}?`,
+              message: `As seguintes operações ausentes serão reinseridas na carteira com o rateio original de taxas:\n\n${lines.join('\n')}`,
+              requirePin: false,
+              onConfirm: () => restoreMissingOpsFromArchivedNote(n, parsedNote)
+            });
+          };
+          restoreSlot.append(restoreBtn);
+        } catch (parseErr) {
+          console.warn('Não foi possível analisar o PDF arquivado para verificar operações faltantes:', parseErr);
+        }
+      })();
+    }, 30);
   } else { box.append(el('p', 'text-xs text-slate-500', 'O PDF original não está guardado nesta nota.')); secPdf.append(ph, box); }
   wrap.append(head, secOps, secTot, secPdf); ov.append(wrap); document.body.append(ov); document.body.style.overflow = 'hidden';
-  pushOverlayHistoryStep('note-viewer');
+  if (!options.replace) {
+    pushOverlayHistoryStep('note-viewer');
+  }
 }
 export function renderSavedNotesHistory() {
   const listEl = document.getElementById('savedNotesList');
@@ -724,14 +977,49 @@ export function renderSavedNotesHistory() {
   if (window.lucide) lucide.createIcons();
 }
 
-export async function deleteSavedNote(noteId) {
-  const note = queryAll('SELECT numero_controle FROM notas_corretagem WHERE id = ?', [noteId])[0];
+export function deleteSavedNote(noteId) {
+  if (isAppExited || !db) return;
+  const note = queryAll(
+    'SELECT id, numero_controle, data_pregao, valor_liquido_nota FROM notas_corretagem WHERE id = ?',
+    [Number(noteId)]
+  )[0];
   if (!note) return;
-  db.run('DELETE FROM operacoes WHERE nota_id = ?', [noteId]);
-  db.run('DELETE FROM notas_corretagem WHERE id = ?', [noteId]);
-  await persistSQLiteToIndexedDB();
-  refreshAllViews();
-  showToast(`Nota ${note.numero_controle} excluída do banco.`, 'info');
+
+  const linkedOps = queryAll(
+    'SELECT ticker FROM operacoes WHERE nota_id = ? ORDER BY id',
+    [note.id]
+  );
+  const uniqueTickers = Array.from(new Set(linkedOps.map(o => String(o.ticker || '').toUpperCase().trim()).filter(Boolean)));
+  const tickersText = uniqueTickers.length > 5
+    ? `${uniqueTickers.slice(0, 5).join(', ')} e +${uniqueTickers.length - 5}`
+    : uniqueTickers.join(', ');
+
+  const message = linkedOps.length > 0
+    ? `Deseja excluir a Nota ${note.numero_controle} (Pregão ${note.data_pregao}, líquido ${formatMoney(note.valor_liquido_nota)})?\n\nIsso também removerá ${linkedOps.length} ${linkedOps.length === 1 ? 'operação vinculada' : 'operações vinculadas'} (${tickersText}) e recalculará a carteira. Depois você poderá reimportar o PDF normalmente.`
+    : `Deseja excluir a Nota ${note.numero_controle} (Pregão ${note.data_pregao})?\n\nNão há operações vinculadas a esta nota no momento. Após a exclusão, você poderá reimportar o PDF normalmente.`;
+
+  openConfirmDialog({
+    title: 'Excluir nota de corretagem?',
+    message,
+    requirePin: false,
+    onConfirm: async () => {
+      if (isAppExited || !db) return;
+      db.run('BEGIN TRANSACTION;');
+      try {
+        db.run('DELETE FROM operacoes WHERE nota_id = ?', [note.id]);
+        db.run('DELETE FROM notas_corretagem WHERE id = ?', [note.id]);
+        db.run('COMMIT;');
+      } catch (err) {
+        try { db.run('ROLLBACK;'); } catch (_) {}
+        console.error('Erro ao excluir nota de corretagem:', err);
+        showToast('Não foi possível excluir a nota.', 'error');
+        return;
+      }
+      await persistSQLiteToIndexedDB();
+      refreshAllViews();
+      showToast(`Nota ${note.numero_controle} excluída do banco.`, 'info');
+    }
+  });
 }
 
 // Inserção Manual de Operação

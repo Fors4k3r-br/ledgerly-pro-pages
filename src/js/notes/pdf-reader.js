@@ -7,7 +7,8 @@ export async function extractTextFromPDFBuffer(arrayBuffer) {
     throw new Error('Leitor de PDF indisponível.');
   }
 
-  const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+  const data = arrayBuffer instanceof Uint8Array ? arrayBuffer.slice() : arrayBuffer.slice(0);
+  const pdf = await pdfjs.getDocument({ data }).promise;
   let fullText = '';
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
