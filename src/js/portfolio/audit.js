@@ -103,6 +103,9 @@ export function runPortfolioAudit({
 
     const saldoOps = linked.reduce((acc, o) => acc + (o.tipo_ordem === 'V' ? (Number(o.valor_operacao) || 0) : -(Number(o.valor_operacao) || 0)), 0);
     const taxasOps = linked.reduce((acc, o) => acc + (Number(o.taxa_cblc) || 0) + (Number(o.taxa_bovespa) || 0) + (Number(o.taxa_corretagem) || 0), 0);
+    const irrfOps = linked.reduce((acc, o) => acc + Math.max(0, Number(o.irrf) || 0), 0);
+    const irrfNota = irrfOps > 0 ? irrfOps : Math.max(0, Number(note.irrf) || 0);
+    const descontosNota = taxasOps + irrfNota;
     const valOpsNota = Number(note.valor_operacoes) || 0;
     const valLiqNota = Number(note.valor_liquido_nota) || 0;
 
@@ -117,13 +120,13 @@ export function runPortfolioAudit({
         actionLabel: 'Abrir nota'
       });
     } else if (valLiqNota > 0) {
-      const esperado = saldoOps < 0 ? Math.abs(saldoOps) + taxasOps : Math.abs(saldoOps) - taxasOps;
+      const esperado = saldoOps < 0 ? Math.abs(saldoOps) + descontosNota : Math.abs(saldoOps) - descontosNota;
       if (Math.abs(esperado - valLiqNota) > 0.05) {
         warnings.push({
           id: `note-liq-${note.id}`,
           category: 'Divergência em nota',
           title: `Nota ${note.numero_controle} (${note.data_pregao}) diverge no valor líquido`,
-          detail: `Operações e taxas resultam em ${formatMoney(esperado)}, mas o líquido salvo é ${formatMoney(valLiqNota)} (pode incluir IRRF ou outras despesas).`,
+          detail: `Operações, taxas e IRRF resultam em ${formatMoney(esperado)}, mas o líquido salvo é ${formatMoney(valLiqNota)} (verifique taxas, IRRF Ret. Fonte ou outras despesas).`,
           action: 'viewSavedNote',
           actionArg: String(note.id),
           actionLabel: 'Abrir nota'

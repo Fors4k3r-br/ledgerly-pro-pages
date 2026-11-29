@@ -105,7 +105,7 @@ function renderAuditDiagnosticsSection() {
   if (!container || !db) return;
 
   const ops = queryAll('SELECT * FROM operacoes ORDER BY id ASC');
-  const notes = queryAll('SELECT id, numero_controle, data_pregao, valor_operacoes, valor_liquido_nota, corretora_id FROM notas_corretagem ORDER BY id DESC');
+  const notes = queryAll('SELECT id, numero_controle, data_pregao, valor_operacoes, COALESCE(irrf, 0) AS irrf, valor_liquido_nota, corretora_id FROM notas_corretagem ORDER BY id DESC');
   const quotesRows = queryAll('SELECT ticker, preco_atual FROM cotacoes_atuais');
   const provRows = queryAll('SELECT id, ticker, corretora_id FROM proventos');
   const positions = getConsolidatedPositions();
