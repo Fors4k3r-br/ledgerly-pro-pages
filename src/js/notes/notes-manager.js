@@ -589,7 +589,7 @@ function downloadPdfBytes(bytes, name) {
 }
 // Tela de leitura da nota salva: operações, taxas e o PDF original
 export function viewSavedNote(id) {
-  const n = queryAll(`SELECT id, numero_controle, data_pregao, nome_arquivo, valor_operacoes, total_cblc_bruto, taxa_cblc, taxa_bovespa, taxa_corretagem, valor_liquido_nota, arquivo_base64,
+  const n = queryAll(`SELECT id, numero_controle, data_pregao, nome_arquivo, valor_operacoes, total_cblc_bruto, taxa_cblc, taxa_bovespa, taxa_corretagem, COALESCE(irrf, 0) AS irrf, valor_liquido_nota, arquivo_base64,
     (SELECT nome FROM corretoras c WHERE c.id = notas_corretagem.corretora_id) AS corretora_nome FROM notas_corretagem WHERE id = ?`, [Number(id)])[0];
   if (!n) { showToast('Nota não encontrada.', 'error'); return; }
   const ops = queryAll('SELECT tipo_ordem, ticker, quantidade, preco_unitario, valor_operacao FROM operacoes WHERE nota_id = ? ORDER BY id', [n.id]);
@@ -615,7 +615,7 @@ export function viewSavedNote(id) {
   secOps.append(list);
   const secTot = el('section', 'space-y-1'); secTot.append(el('h3', 'text-[11px] font-bold uppercase tracking-wider text-slate-500', 'Valores da nota'));
   const tot = el('div', 'divide-y divide-slate-800/70 rounded-2xl bg-slate-900/70 border border-slate-800 px-3');
-  tot.append(row('Valor das operações', formatMoney(n.valor_operacoes)), row('Total CBLC bruto', formatMoney(n.total_cblc_bruto)), row('Taxa CBLC', formatMoney(n.taxa_cblc)), row('Taxa Bovespa', formatMoney(n.taxa_bovespa)), row('Corretagem / despesas', formatMoney(n.taxa_corretagem)), row('Líquido da nota', formatMoney(n.valor_liquido_nota), true));
+  tot.append(row('Valor das operações', formatMoney(n.valor_operacoes)), row('Total CBLC bruto', formatMoney(n.total_cblc_bruto)), row('Taxa CBLC', formatMoney(n.taxa_cblc)), row('Taxa Bovespa', formatMoney(n.taxa_bovespa)), row('Corretagem / despesas', formatMoney(n.taxa_corretagem)), row('IRRF Ret. Fonte', formatMoney(n.irrf || 0)), row('Líquido da nota', formatMoney(n.valor_liquido_nota), true));
   secTot.append(tot);
   const secPdf = el('section', 'space-y-2'); const ph = el('div', 'flex items-center justify-between gap-3'); ph.append(el('h3', 'text-[11px] font-bold uppercase tracking-wider text-slate-500', 'PDF original'));
   const box = el('div', 'space-y-3');
