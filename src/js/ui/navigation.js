@@ -56,6 +56,7 @@ function clearToolbarFocus() {
 const MAIN_TABS = new Set(['carteira', 'posicoes', 'adicionar', 'relatorios', 'proventos', 'desempenho', 'conferencia', 'config']);
 const NESTED_SUBTAB_PARENT = { sync: 'banco', 'api-brapi': 'apis' };
 const MAX_RECENT_TABS = 5;
+const NAV_SESSION_ID = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 const tabHistory = ['carteira'];
 let currentTabId = 'carteira';
 let browserHistoryDepth = 0;
@@ -78,7 +79,7 @@ export function setHandlingPopstate(flag) {
 }
 
 export function syncBrowserHistoryDepth(state) {
-  if (state && typeof state.depth === 'number' && Number.isFinite(state.depth)) {
+  if (state && state.sid === NAV_SESSION_ID && typeof state.depth === 'number' && Number.isFinite(state.depth)) {
     browserHistoryDepth = Math.max(0, state.depth);
   } else {
     browserHistoryDepth = Math.max(0, browserHistoryDepth - 1);
@@ -89,7 +90,7 @@ export function armBackHistory() {
   if (handlingPopstate || isAppExited || browserHistoryDepth > 0) return;
   try {
     browserHistoryDepth = 1;
-    history.pushState({ ledgerly: 'base', depth: 1, tab: currentTabId }, '', `#${currentTabId}`);
+    history.pushState({ ledgerly: 'base', sid: NAV_SESSION_ID, depth: 1, tab: currentTabId }, '', `#${currentTabId}`);
   } catch (_) {}
 }
 
@@ -97,8 +98,23 @@ export function pushOverlayHistoryStep(tag = 'overlay', tabId = currentTabId) {
   if (handlingPopstate || isAppExited) return;
   try {
     browserHistoryDepth += 1;
-    history.pushState({ ledgerly: 'step', depth: browserHistoryDepth, tag, tab: tabId }, '', `#${tabId}`);
+    history.pushState({ ledgerly: 'step', sid: NAV_SESSION_ID, depth: browserHistoryDepth, tag, tab: tabId }, '', `#${tabId}`);
   } catch (_) {}
+}
+
+// Recua apenas as entradas da sessão atual (mesmo documento) até depth 0,
+// sem jamais ultrapassar o início do documento (o que causaria recarga do app).
+export function rewindSameDocumentHistory() {
+  try {
+    const st = history.state;
+    if (st && st.sid === NAV_SESSION_ID && typeof st.depth === 'number' && st.depth > 0) {
+      const steps = Math.floor(st.depth);
+      browserHistoryDepth = 0;
+      history.go(-steps);
+      return true;
+    }
+  } catch (_) {}
+  return false;
 }
 
 export function initNavigationHistory() {
@@ -109,7 +125,7 @@ export function initNavigationHistory() {
   try {
     // Não chama pushState no carregamento (sem gesto do usuário) para não acionar
     // a proteção anti-hijack do Chrome; a base é armada no primeiro toque real.
-    history.replaceState({ ledgerly: 'root', depth: 0, tab: 'carteira' }, '', '#carteira');
+    history.replaceState({ ledgerly: 'root', sid: NAV_SESSION_ID, depth: 0, tab: 'carteira' }, '', '#carteira');
   } catch (_) {}
 }
 
