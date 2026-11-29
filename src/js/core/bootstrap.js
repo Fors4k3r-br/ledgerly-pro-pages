@@ -1,5 +1,6 @@
 // Inicialização principal da aplicação (DOMContentLoaded) e controle do botão Voltar (popstate).
 
+import { isAppExited } from './state.js';
 import { refreshAllViews } from './events.js';
 import { getSetting, initSQLiteDatabase } from './database.js';
 import { setTodayDateOnManualForm } from '../notes/notes-manager.js';
@@ -8,31 +9,43 @@ import { captureDailyPortfolioSnapshot } from '../portfolio/positions.js';
 import { maybeShowWhatsNew } from '../pwa/updates-and-sw.js';
 import { checkLockScreenOnStartup, initAutoLockWatchers, unlockLocalVaultOnStartup } from '../security/lock-screen.js';
 import { syncOnStart } from '../sync/google-drive.js';
-import { showToast, switchTab } from '../ui/navigation.js';
+import { closeTopmostModalOnly, ensureBackGuard, handleAppBackNavigation, initNavigationHistory, showToast } from '../ui/navigation.js';
 
 let lastBackPressTime = 0;
 
+function handleDoubleBackToExit() {
+  const now = Date.now();
+  if (now - lastBackPressTime < 2500) {
+    history.back();
+    return;
+  }
+  lastBackPressTime = now;
+  showToast('Pressione mais uma vez para sair do aplicativo.', 'info');
+  ensureBackGuard();
+}
+
 // Intercepta o botão "Voltar" do celular imediatamente (fora do DOMContentLoaded),
 // sem depender da conclusão de sync, desbloqueio ou cotações.
-window.addEventListener('popstate', (event) => {
-  const currentActiveTab = document.querySelector('main > section:not(.hidden)')?.id?.replace('tab-', '');
+window.addEventListener('popstate', () => {
+  if (isAppExited) return;
 
-  if (currentActiveTab === 'carteira' || !event.state || !event.state.tab) {
-    const now = Date.now();
-    if (now - lastBackPressTime < 2500) {
-      // Se apertar de novo em menos de 2.5 segundos, permite fechar o app / histórico
-      history.back();
-    } else {
-      lastBackPressTime = now;
-      showToast('Pressione mais uma vez para sair do aplicativo.', 'info');
-      // Empurra o estado de volta para manter o usuário na carteira no primeiro toque
-      history.pushState({ tab: 'carteira' }, "", '#carteira');
+  // Nunca navega entre abas por trás da tela de bloqueio.
+  const lockScreen = document.getElementById('lockScreen');
+  if (lockScreen && !lockScreen.classList.contains('hidden')) {
+    if (closeTopmostModalOnly()) {
+      ensureBackGuard();
+      return;
     }
-  } else {
-    // Se estiver em outra aba, volta para a aba anterior normalmente sem empurrar novo histórico
-    const targetTab = event.state.tab || 'carteira';
-    switchTab(targetTab, false);
+    handleDoubleBackToExit();
+    return;
   }
+
+  const outcome = handleAppBackNavigation();
+  if (outcome === 'handled') {
+    lastBackPressTime = 0;
+    return;
+  }
+  handleDoubleBackToExit();
 });
 
 // Inicialização ao carregar a página
@@ -40,8 +53,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   lucide.createIcons();
   setTodayDateOnManualForm();
 
-  // Define o estado inicial da carteira no histórico do navegador
-  history.replaceState({ tab: 'carteira' }, "", '#carteira');
+  // Inicializa o array controlado de histórico e a guarda do botão Voltar
+  initNavigationHistory();
 
   const initResult = await initSQLiteDatabase();
   if (initResult && initResult.needsUnlock) {

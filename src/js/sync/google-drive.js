@@ -2,7 +2,7 @@
 
 import { deriveSyncKey, sha256Bytes, sealDb, openDb } from '../security/encryption.js';
 import { clearLocalVault, isLocalVaultActive, restoreLocalVault, suspendLocalVault, syncVaultBiometrics } from '../security/local-vault.js';
-import { SQL, db, setDb, dailyDb, setDailyDb } from '../core/state.js';
+import { SQL, db, setDb, dailyDb, setDailyDb, isAppExited } from '../core/state.js';
 import { bytesOf, hexOf } from '../core/utils.js';
 import { refreshAllViews, registerAfterPersistHandler, registerEmptyIdbRecoveryHandler, registerFreshInstallResetHandler } from '../core/events.js';
 import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase, waitForPendingPersist } from '../core/database.js';
@@ -308,6 +308,7 @@ export async function ensureKey(remote, token) {
 }
 
 export async function syncNow(mode = true) {
+  if (isAppExited || !db || !dailyDb) return false;
   // mode: true = toque do usuário (com avisos) | false = automático (sem login) | 'start' = ao abrir o app | 'tap' = primeiro toque após expirar o login
   const manual = mode === true;
   const st0 = syncState();
@@ -735,7 +736,7 @@ document.addEventListener('click', event => {
 document.addEventListener('keydown', event => { if (event.key === 'Escape') toggleSyncStatusPanel(false); });
 window.addEventListener('online', () => { updateConnectionBadge(); if (syncState().connected && syncPending) syncNow(false); });
 window.addEventListener('offline', updateConnectionBadge);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && syncState().connected && hasValidToken()) syncNow(false); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !isAppExited && db && dailyDb && syncState().connected && hasValidToken()) syncNow(false); });
 document.addEventListener('DOMContentLoaded', () => { updateConnectionBadge(); renderSyncCard(); refreshConflictInfo(); renderThemeCard(); });
 
 registerAfterPersistHandler(syncAfterPersist);

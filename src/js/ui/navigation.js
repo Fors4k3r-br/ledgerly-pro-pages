@@ -45,6 +45,155 @@ function clearToolbarFocus() {
   }
 }
 
+// Pilha controlada de navegação (botão Voltar):
+// - 'carteira' fixa na posição 0 + até 5 telas principais recentes (máx. 6 entradas).
+// - Somente telas principais entram no array; subtelas retornam para a tela pai.
+// - Sem duplicidade de abas nas recentes (apenas move de posição); 'carteira' é a única
+//   que pode aparecer uma segunda vez após a posição fixa 0.
+const MAIN_TABS = new Set(['carteira', 'posicoes', 'adicionar', 'relatorios', 'proventos', 'desempenho', 'conferencia', 'config']);
+const NESTED_SUBTAB_PARENT = { sync: 'banco', 'api-brapi': 'apis' };
+const MAX_RECENT_TABS = 5;
+const tabHistory = ['carteira'];
+let currentTabId = 'carteira';
+
+export function getCurrentTabId() {
+  return currentTabId;
+}
+
+export function getTabHistorySnapshot() {
+  return tabHistory.slice();
+}
+
+export function ensureBackGuard(tabId = currentTabId) {
+  try {
+    if (history.state && history.state.ledgerly === 'guard') {
+      history.replaceState({ ledgerly: 'guard', tab: tabId }, '', `#${tabId}`);
+    } else {
+      history.pushState({ ledgerly: 'guard', tab: tabId }, '', `#${tabId}`);
+    }
+  } catch (_) {}
+}
+
+export function initNavigationHistory() {
+  tabHistory.length = 0;
+  tabHistory.push('carteira');
+  currentTabId = 'carteira';
+  try {
+    history.replaceState({ ledgerly: 'root' }, '', '#carteira');
+    history.pushState({ ledgerly: 'guard', tab: 'carteira' }, '', '#carteira');
+  } catch (_) {}
+}
+
+function recordMainTab(tabId) {
+  if (!MAIN_TABS.has(tabId)) return;
+  if (tabHistory[tabHistory.length - 1] === tabId) return;
+
+  // Move se já existir na fatia de recentes (índice >= 1), preservando 'carteira' fixa no índice 0.
+  const existingIdx = tabHistory.indexOf(tabId, 1);
+  if (existingIdx !== -1) {
+    tabHistory.splice(existingIdx, 1);
+  }
+
+  // Se o array ficou só com a base fixa 'carteira', não duplica 'carteira' no índice 1.
+  if (tabId === 'carteira' && tabHistory.length === 1) return;
+
+  tabHistory.push(tabId);
+
+  // Mantém base fixa ('carteira') + no máximo 5 recentes (total <= 6).
+  while (tabHistory.length > MAX_RECENT_TABS + 1) {
+    tabHistory.splice(1, 1);
+  }
+  // Evita 'carteira' colada no índice 1 imediatamente após a base fixa no índice 0.
+  while (tabHistory.length > 1 && tabHistory[1] === 'carteira') {
+    tabHistory.splice(1, 1);
+  }
+}
+
+export function closeTopmostModalOnly() {
+  const dynamicModals = document.querySelectorAll('[data-ledgerly-modal="1"]');
+  if (dynamicModals.length) {
+    const top = dynamicModals[dynamicModals.length - 1];
+    if (typeof top._cancelModal === 'function') top._cancelModal();
+    else top.remove();
+    return true;
+  }
+  const confirmModal = document.getElementById('customDialogModal');
+  if (confirmModal && !confirmModal.classList.contains('hidden')) {
+    const cancelBtn = document.getElementById('dialogCancelBtn');
+    if (cancelBtn) cancelBtn.click();
+    else confirmModal.classList.add('hidden');
+    return true;
+  }
+  return false;
+}
+
+export function closeTopmostOverlay() {
+  if (closeTopmostModalOnly()) return true;
+
+  const noteViewer = document.getElementById('noteViewer');
+  if (noteViewer) {
+    noteViewer.remove();
+    document.body.style.overflow = '';
+    return true;
+  }
+
+  const calcModal = document.getElementById('calculatorModal');
+  if (calcModal && !calcModal.classList.contains('hidden')) {
+    calcModal.classList.add('hidden');
+    return true;
+  }
+
+  const provSheet = document.getElementById('provSheet');
+  if (provSheet && !provSheet.classList.contains('hidden')) {
+    provSheet.classList.add('hidden');
+    return true;
+  }
+
+  const syncPanel = document.getElementById('syncStatusPanel');
+  if (syncPanel && !syncPanel.classList.contains('hidden')) {
+    syncPanel.classList.add('hidden');
+    const syncBtn = document.getElementById('syncStatusBtn');
+    if (syncBtn) syncBtn.setAttribute('aria-expanded', 'false');
+    return true;
+  }
+
+  const sideMenu = document.getElementById('sideMenu');
+  if (sideMenu && sideMenu.classList.contains('menu-open')) {
+    toggleSideMenu(false);
+    return true;
+  }
+
+  return false;
+}
+
+export function handleAppBackNavigation() {
+  // 1. Primeiro fecha qualquer modal, folha ou menu lateral aberto
+  if (closeTopmostOverlay()) {
+    ensureBackGuard(currentTabId);
+    return 'handled';
+  }
+
+  // 2. Se estiver em uma subtela (fora do array principal), sobe para a tela pai
+  if (!MAIN_TABS.has(currentTabId)) {
+    const target = NESTED_SUBTAB_PARENT[currentTabId] || tabHistory[tabHistory.length - 1] || 'carteira';
+    switchTab(target, false);
+    ensureBackGuard(target);
+    return 'handled';
+  }
+
+  // 3. Se houver telas recentes na pilha, volta para a anterior
+  if (tabHistory.length > 1) {
+    tabHistory.pop();
+    const prevTab = tabHistory[tabHistory.length - 1] || 'carteira';
+    switchTab(prevTab, false);
+    ensureBackGuard(prevTab);
+    return 'handled';
+  }
+
+  // 4. Na tela inicial fixa ('carteira') sem histórico anterior
+  return 'root';
+}
+
 export function toggleSideMenu(open) {
   const panel = document.getElementById('sideMenu');
   const backdrop = document.getElementById('sideMenuBackdrop');
@@ -59,6 +208,7 @@ export function toggleSideMenu(open) {
   if (trigger) trigger.setAttribute('aria-expanded', String(shouldOpen));
   document.body.classList.toggle('bottom-sheet-open', shouldOpen);
   if (shouldOpen) {
+    ensureBackGuard(currentTabId);
     if (lastInputWasKeyboard) {
       const closeBtn = panel.querySelector('button[aria-label="Fechar menu"]');
       if (closeBtn) closeBtn.focus();
@@ -74,10 +224,12 @@ export function navigateFromMenu(tabId) { toggleSideMenu(false); switchTab(tabId
 export function navigateFromBottom(tabId) { toggleSideMenu(false); switchTab(tabId); }
 document.addEventListener('keydown', event => { if (event.key === 'Escape') toggleSideMenu(false); });
 
-export function switchTab(tabId, pushHistory = true) {
+export function switchTab(tabId, recordHistory = true) {
   toggleSideMenu(false);
   clearToolbarFocus();
   const tabs = ['carteira', 'posicoes', 'ativo', 'adicionar', 'relatorios', 'proventos', 'desempenho', 'conferencia', 'config', 'banco', 'seguranca', 'apis', 'api-brapi', 'temas', 'sync', 'sobre'];
+  if (!tabs.includes(tabId)) tabId = 'carteira';
+  currentTabId = tabId;
   tabs.forEach(t => {
     const section = document.getElementById(`tab-${t}`);
     if (section) {
@@ -90,11 +242,11 @@ export function switchTab(tabId, pushHistory = true) {
   document.querySelectorAll('[data-bottom-tab]').forEach(btn => { const isMenu = btn.dataset.bottomTab === 'menu'; const represented = ['carteira', 'posicoes', 'adicionar', 'relatorios'].includes(activeNavId); btn.classList.toggle('active', isMenu ? !represented : btn.dataset.bottomTab === activeNavId); });
 
   { const sc = document.getElementById('appScroll'); (sc && sc.scrollTo ? sc : window).scrollTo({ top: 0, behavior: 'smooth' }); }
-  
-  // Registra a navegação no histórico do navegador/celular apenas se solicitado
-  if (pushHistory) {
-    history.pushState({ tab: tabId }, "", `#${tabId}`);
+
+  if (recordHistory) {
+    recordMainTab(tabId);
   }
+  ensureBackGuard(tabId);
 
   refreshAllViews();
 }
@@ -202,6 +354,7 @@ export function openConfirmDialog({ title, message, requirePin = false, onConfir
 
   modal.classList.remove('hidden');
   activeConfirmViewportCleanup = attachViewportFit(modal, card);
+  ensureBackGuard();
 
   const closeModal = () => {
     if (activeConfirmViewportCleanup) {
@@ -246,6 +399,7 @@ export function openConfirmDialog({ title, message, requirePin = false, onConfir
 export function ledgerlyModal({ title, message, password = 0, passwordPlaceholder = 'Senha de sincronização', minLength = 8, inputMode = '', buttons }) {
   return new Promise(resolve => {
     const ov = document.createElement('div');
+    ov.dataset.ledgerlyModal = '1';
     ov.className = 'fixed inset-0 z-[200] bg-black/70 flex items-center justify-center p-4';
     ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
     const box = document.createElement('div');
@@ -312,8 +466,14 @@ export function ledgerlyModal({ title, message, password = 0, passwordPlaceholde
         });
       });
     }
+    ov._cancelModal = () => {
+      detachViewport();
+      ov.remove();
+      resolve({ value: 'cancel', pw: '' });
+    };
     box.appendChild(row); ov.appendChild(box); document.body.appendChild(ov);
     detachViewport = attachViewportFit(ov, box);
+    ensureBackGuard();
     if (inputs[0]) {
       setTimeout(() => {
         inputs[0].focus();

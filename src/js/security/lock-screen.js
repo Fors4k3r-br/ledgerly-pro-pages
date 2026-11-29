@@ -1,6 +1,7 @@
 // Central de segurança do aplicativo: PIN PBKDF2, biometria WebAuthn,
 // criptografia em repouso no IndexedDB (AES-256-GCM), auto-bloqueio e proteção em segundo plano.
 
+import { db, dailyDb, isAppExited, setDailyDb, setDb, setIsAppExited, setIsPrivacyMode } from '../core/state.js';
 import { arrayBufferToBase64, bytesOf, hexOf } from '../core/utils.js';
 import { registerPinVerifier } from '../core/events.js';
 import {
@@ -25,7 +26,7 @@ import {
   unlockVaultWithBioKey,
   unlockVaultWithPin
 } from './local-vault.js';
-import { ledgerlyModal, openConfirmDialog, showToast, switchTab } from '../ui/navigation.js';
+import { ledgerlyModal, openConfirmDialog, showToast, switchTab, toggleSideMenu } from '../ui/navigation.js';
 
 // =========================================================================
 // 1. HASH / VERIFICAÇÃO DE PIN (PBKDF2-SHA256) E CONTROLE DE TENTATIVAS
@@ -734,7 +735,7 @@ export function initAutoLockWatchers() {
   });
 
   setInterval(() => {
-    if (pendingVaultUnlock || document.hidden) return;
+    if (isAppExited || !db || pendingVaultUnlock || document.hidden) return;
     if (!isAppLockConfigured()) return;
     const lockEl = document.getElementById('lockScreen');
     if (!lockEl || !lockEl.classList.contains('hidden')) return;
@@ -745,7 +746,7 @@ export function initAutoLockWatchers() {
   }, 15000);
 
   document.addEventListener('visibilitychange', () => {
-    if (pendingVaultUnlock) return;
+    if (isAppExited || !db || pendingVaultUnlock) return;
     const configured = isAppLockConfigured();
 
     if (document.hidden) {
@@ -782,3 +783,143 @@ export function initAutoLockWatchers() {
 }
 
 registerPinVerifier(pin => verifyPin(pin, getSetting('security_pin_hash')));
+
+// =========================================================================
+// 5. ENCERRAMENTO SEGURO DO APLICATIVO (MENU -> SAIR)
+// =========================================================================
+const pauseMs = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function renderExitSteps(steps) {
+  const list = document.getElementById('exitStepsList');
+  if (!list) return;
+  list.textContent = '';
+  steps.forEach(step => {
+    const li = document.createElement('li');
+    li.className = 'flex items-center gap-3 p-3 rounded-xl bg-slate-900/90 border ' + (
+      step.status === 'done'
+        ? 'border-emerald-500/30'
+        : step.status === 'active'
+          ? 'border-indigo-500/40'
+          : 'border-slate-800'
+    );
+    const icon = document.createElement('i');
+    if (step.status === 'done') {
+      icon.setAttribute('data-lucide', 'check-circle-2');
+      icon.className = 'w-4 h-4 text-emerald-400 shrink-0';
+    } else if (step.status === 'active') {
+      icon.setAttribute('data-lucide', 'loader-2');
+      icon.className = 'w-4 h-4 text-indigo-300 shrink-0 animate-spin';
+    } else {
+      icon.setAttribute('data-lucide', 'clock');
+      icon.className = 'w-4 h-4 text-slate-500 shrink-0';
+    }
+    const label = document.createElement('span');
+    label.className = 'text-xs font-medium text-left ' + (
+      step.status === 'done'
+        ? 'text-emerald-300'
+        : step.status === 'active'
+          ? 'text-white'
+          : 'text-slate-400'
+    );
+    label.textContent = step.label;
+    li.append(icon, label);
+    list.appendChild(li);
+  });
+  if (window.lucide) lucide.createIcons();
+}
+
+export function requestExitApp() {
+  toggleSideMenu(false);
+  const vaultOn = isLocalVaultActive();
+  const pinOn = isAppLockConfigured();
+  const detail = vaultOn
+    ? 'O aplicativo salvará alterações pendentes, removerá a chave do cofre e os bancos da memória e encerrará a sessão com segurança.'
+    : pinOn
+      ? 'O aplicativo salvará alterações pendentes, bloqueará o acesso e encerrará a sessão com segurança.'
+      : 'O aplicativo salvará alterações pendentes, ocultará os valores da tela e encerrará a sessão com segurança.';
+
+  openConfirmDialog({
+    title: 'Sair do Ledgerly Pro?',
+    message: detail,
+    requirePin: false,
+    onConfirm: () => executeSafeAppExit()
+  });
+}
+
+async function executeSafeAppExit() {
+  const overlay = document.getElementById('exitAppOverlay');
+  const titleEl = document.getElementById('exitAppTitle');
+  const subEl = document.getElementById('exitAppSubtitle');
+  const actionsWrap = document.getElementById('exitAppActions');
+  const vaultOn = isLocalVaultActive();
+  const pinOn = isAppLockConfigured();
+
+  const steps = [
+    { label: 'Salvando alterações pendentes no aparelho…', status: 'active' },
+    {
+      label: vaultOn
+        ? 'Removendo chave do cofre e bancos da memória…'
+        : pinOn
+          ? 'Bloqueando acesso e fechando bancos em memória…'
+          : 'Ocultando valores e fechando bancos em memória…',
+      status: 'pending'
+    },
+    { label: 'Encerrando o aplicativo…', status: 'pending' }
+  ];
+
+  if (titleEl) titleEl.textContent = 'Finalizando Ledgerly Pro';
+  if (subEl) subEl.textContent = 'Aguarde enquanto seus dados são salvos e protegidos.';
+  if (actionsWrap) actionsWrap.classList.add('hidden');
+  if (overlay) overlay.classList.remove('hidden');
+  renderExitSteps(steps);
+
+  // Etapa 1: garante que nenhuma gravação pendente no IndexedDB seja interrompida
+  try {
+    await waitForPendingPersist();
+  } catch (err) {
+    console.warn('Aviso ao aguardar gravações antes de sair:', err);
+  }
+  await pauseMs(220);
+  steps[0].label = 'Dados locais salvos com segurança';
+  steps[0].status = 'done';
+  steps[1].status = 'active';
+  renderExitSteps(steps);
+
+  // Etapa 2: limpa chave criptográfica da RAM, fecha bancos em memória e oculta valores
+  setIsAppExited(true);
+  setIsPrivacyMode(true);
+  if (vaultOn) {
+    suspendLocalVault();
+  }
+  try { db?.close(); } catch (_) {}
+  try { dailyDb?.close(); } catch (_) {}
+  setDb(null);
+  setDailyDb(null);
+  await pauseMs(260);
+  steps[1].label = vaultOn
+    ? 'Chave criptográfica e bancos removidos da memória'
+    : pinOn
+      ? 'Sessão bloqueada e bancos removidos da memória'
+      : 'Valores ocultados e bancos removidos da memória';
+  steps[1].status = 'done';
+  steps[2].status = 'active';
+  renderExitSteps(steps);
+
+  // Etapa 3: tenta fechar o PWA; caso o navegador bloqueie window.close(), informa saída segura
+  await pauseMs(220);
+  try { window.close(); } catch (_) {}
+  await pauseMs(260);
+
+  steps[2].label = 'Sessão encerrada com segurança';
+  steps[2].status = 'done';
+  renderExitSteps(steps);
+
+  if (titleEl) titleEl.textContent = 'Sessão encerrada';
+  if (subEl) subEl.textContent = 'Tudo salvo e protegido. Você já pode fechar esta janela ou tocar abaixo para entrar novamente.';
+  if (actionsWrap) actionsWrap.classList.remove('hidden');
+}
+
+export function reopenExitedApp() {
+  location.reload();
+}
+

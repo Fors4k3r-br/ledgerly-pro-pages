@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.52',
-  build: 76,
+  version: '1.4.53',
+  build: 77,
   entries: [
+    {
+      version: '1.4.53',
+      date: '2026-11-29',
+      notes: [
+        'Botão Voltar controlado por array (navigation.js + bootstrap.js): tela inicial Carteira fixa na posição 0 + até 5 telas principais recentes sem duplicação (abas repetidas mudam de posição; apenas Carteira pode reaparecer nas recentes), subtelas voltam direto para a tela pai e o Voltar fecha primeiro modais, calculadora, visualizador de PDF e menu lateral — sem jamais navegar atrás da tela de bloqueio.',
+        'Opção "Sair" no menu (abaixo de Configurações): após confirmação, exibe o progresso etapa a etapa do encerramento seguro (aguardando gravações pendentes no IndexedDB, removendo a chave do cofre e os bancos da memória / ocultando valores e encerrando a sessão com botão para reabrir).'
+      ]
+    },
     {
       version: '1.4.52',
       date: '2026-11-29',

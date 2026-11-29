@@ -2,7 +2,7 @@
 
 import { calculateConsolidatedPositions } from './calculations.js';
 import { setManualSectorClass, classifyTicker, subsetoresDe, setorOptions } from './sectors.js';
-import { db, dailyDb, isPrivacyMode, allPositionsData, setAllPositionsData } from '../core/state.js';
+import { db, dailyDb, isAppExited, isPrivacyMode, allPositionsData, setAllPositionsData } from '../core/state.js';
 import { autoHideTooltipPlugin, escapeSavedNoteText, formatMoney, formatNumber, formatPercent, toISODate, todayISO } from '../core/utils.js';
 import { refreshAllViews, registerFreshInstallResetHandler, requestQuotesSync } from '../core/events.js';
 import { getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase } from '../core/database.js';
@@ -423,7 +423,7 @@ export function onQuotesBlockTap() {
   lastQuoteTap = Date.now();
   requestQuotesSync();
 }
-setInterval(() => { try { updateQuotesLabel(); } catch (_) {} }, 60000);
+setInterval(() => { if (isAppExited || !db) return; try { updateQuotesLabel(); } catch (_) {} }, 60000);
 
 // Renderiza os Retângulos Expansíveis na Aba Oculta "Posições"
 let latestPositionsData = [];
