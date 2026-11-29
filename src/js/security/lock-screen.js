@@ -26,7 +26,7 @@ import {
   unlockVaultWithBioKey,
   unlockVaultWithPin
 } from './local-vault.js';
-import { getBrowserHistoryDepth, ledgerlyModal, openConfirmDialog, showToast, switchTab, toggleSideMenu } from '../ui/navigation.js';
+import { ledgerlyModal, openConfirmDialog, rewindSameDocumentHistory, showToast, switchTab, toggleSideMenu } from '../ui/navigation.js';
 
 // =========================================================================
 // 1. HASH / VERIFICAÇÃO DE PIN (PBKDF2-SHA256) E CONTROLE DE TENTATIVAS
@@ -913,16 +913,12 @@ async function executeSafeAppExit() {
   steps[2].status = 'active';
   renderExitSteps(steps);
 
-  // Etapa 3: tenta fechar o PWA; no modo instalado (standalone), recua o histórico para encerrar a janela
+  // Etapa 3: recua somente as entradas internas desta sessão (mesmo documento, sem recarregar)
+  // e tenta fechar o PWA. Nunca avança para trás além da raiz do documento, pois em PWAs com
+  // histórico anterior isso faria o navegador recarregar o app e reabrir a tela de bloqueio.
   await pauseMs(220);
+  rewindSameDocumentHistory();
   try { window.close(); } catch (_) {}
-  const isStandalone = Boolean(
-    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
-    || window.navigator.standalone === true
-  );
-  if (isStandalone) {
-    try { history.go(-(getBrowserHistoryDepth() + 1)); } catch (_) {}
-  }
   await pauseMs(300);
 
   steps[2].label = 'Sessão encerrada com segurança';
@@ -930,11 +926,16 @@ async function executeSafeAppExit() {
   renderExitSteps(steps);
 
   if (titleEl) titleEl.textContent = 'Sessão encerrada';
-  if (subEl) subEl.textContent = 'Tudo salvo e protegido. Você já pode fechar esta janela ou tocar abaixo para entrar novamente.';
+  if (subEl) subEl.textContent = 'Tudo salvo e protegido. Você já pode fechar o aplicativo ou tocar abaixo para entrar novamente.';
   if (actionsWrap) actionsWrap.classList.remove('hidden');
 }
 
 export function reopenExitedApp() {
-  location.reload();
+  try {
+    const cleanUrl = location.href.split('#')[0];
+    location.replace(cleanUrl);
+  } catch (_) {
+    location.reload();
+  }
 }
 
