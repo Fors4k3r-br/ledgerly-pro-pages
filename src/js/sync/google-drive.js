@@ -1,11 +1,11 @@
 // Sincronização criptografada (LGP3) com Google Drive, OAuth via proxy, resolução de conflitos e indicador de status.
 
 import { deriveSyncKey, sha256Bytes, sealDb, openDb } from '../security/encryption.js';
-import { clearLocalVault, isLocalVaultActive, syncVaultBiometrics } from '../security/local-vault.js';
+import { clearLocalVault, isLocalVaultActive, restoreLocalVault, suspendLocalVault, syncVaultBiometrics } from '../security/local-vault.js';
 import { SQL, db, setDb, dailyDb, setDailyDb } from '../core/state.js';
 import { bytesOf, hexOf } from '../core/utils.js';
 import { refreshAllViews, registerAfterPersistHandler, registerEmptyIdbRecoveryHandler, registerFreshInstallResetHandler } from '../core/events.js';
-import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase } from '../core/database.js';
+import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase, waitForPendingPersist } from '../core/database.js';
 import { ledgerlyModal, openConfirmDialog, renderThemeCard, showToast, switchTab } from '../ui/navigation.js';
 
 // ===== SINCRONIZAÇÃO COM GOOGLE DRIVE =====
@@ -209,11 +209,15 @@ export async function applyRemoteDb(bytes) {
   } catch (error) {
     nextCentral.close(); nextDaily.close(); throw error;
   }
+  await waitForPendingPersist();
   const localBiometricId = getSetting('biometrics_cred_id');
   const prevPinHash = getSetting('security_pin_hash') || '';
   window.__ledgerlyApplying = true;
   const oldCentral = db, oldDaily = dailyDb;
   let swapped = false;
+  let vaultSnap = null;
+  let shouldClearVault = false;
+  let shouldSyncVaultBio = false;
   try {
     setDb(nextCentral); setDailyDb(nextDaily);
     createCentralSchema(db); createDailySchema(dailyDb);
@@ -227,17 +231,28 @@ export async function applyRemoteDb(bytes) {
       const nextPinHash = getSetting('security_pin_hash') || '';
       const nextEnabled = getSetting('security_enabled') === '1' && Boolean(nextPinHash);
       if (!nextEnabled || (prevPinHash && nextPinHash !== prevPinHash)) {
-        await clearLocalVault();
+        shouldClearVault = true;
+        vaultSnap = suspendLocalVault();
       } else {
+        shouldSyncVaultBio = true;
+      }
+    }
+    await persistSQLiteToIndexedDB({ suppressSync: true });
+    swapped = true;
+    try {
+      if (shouldClearVault) {
+        await clearLocalVault();
+      } else if (shouldSyncVaultBio) {
         await syncVaultBiometrics({
           bioEnabled: getSetting('biometrics_enabled') === '1',
           bioCredId: getSetting('biometrics_cred_id') || ''
         });
       }
+    } catch (vaultError) {
+      console.warn('Banco remoto salvo, mas não foi possível atualizar metadados do cofre local:', vaultError);
     }
-    await persistSQLiteToIndexedDB({ suppressSync: true });
-    swapped = true;
   } catch (error) {
+    restoreLocalVault(vaultSnap);
     try { db?.close(); dailyDb?.close(); } catch (_) {}
     setDb(oldCentral); setDailyDb(oldDaily);
     throw error;
@@ -544,15 +559,21 @@ export async function deleteCloudDb() {
   return remotes.length > 0;
 }
 async function deleteLocalDb() {
-  clearTimeout(syncTimer); window.__ledgerlyApplying=true;
+  clearTimeout(syncTimer);
+  await waitForPendingPersist();
+  window.__ledgerlyApplying=true;
   const oldCentral=db, oldDaily=dailyDb;
+  const vaultSnap = suspendLocalVault();
   try {
-    await clearLocalVault();
     setDb(new SQL.Database()); setDailyDb(new SQL.Database());
     createCentralSchema(db); createDailySchema(dailyDb);
     await persistSQLiteToIndexedDB({suppressSync:true});
+    if (vaultSnap) {
+      try { await clearLocalVault(); } catch (vaultError) { console.warn('Falha ao limpar metadados do cofre local:', vaultError); }
+    }
     try { oldCentral?.close(); oldDaily?.close(); } catch(_) {}
   } catch(error) {
+    restoreLocalVault(vaultSnap);
     try { db?.close(); dailyDb?.close(); } catch(_) {}
     setDb(oldCentral); setDailyDb(oldDaily); throw error;
   } finally { window.__ledgerlyApplying=false; }

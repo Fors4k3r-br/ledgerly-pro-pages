@@ -55,6 +55,11 @@ export function isLocalVaultActive() {
   return Boolean(activeVaultKey && activeVaultSalt);
 }
 
+export function getVaultCryptoContext() {
+  if (!activeVaultKey || !activeVaultSalt) return null;
+  return { key: activeVaultKey, salt: activeVaultSalt };
+}
+
 export async function loadVaultMeta() {
   try {
     return await vaultIdbOp('get', VAULT_META_KEY);
@@ -193,6 +198,23 @@ export async function syncVaultBiometrics({ bioEnabled = false, bioCredId = '' }
   return true;
 }
 
+// Retira a chave do cofre apenas da RAM (sem apagar metadados no IndexedDB),
+// permitindo regravar os bancos em claro com rollback seguro em caso de falha.
+export function suspendLocalVault() {
+  if (!activeVaultKey || !activeVaultSalt) return null;
+  const snapshot = { key: activeVaultKey, salt: activeVaultSalt };
+  activeVaultKey = null;
+  activeVaultSalt = null;
+  return snapshot;
+}
+
+export function restoreLocalVault(snapshot) {
+  if (!snapshot || !snapshot.key || !snapshot.salt) return false;
+  activeVaultKey = snapshot.key;
+  activeVaultSalt = snapshot.salt;
+  return true;
+}
+
 export async function clearLocalVault() {
   activeVaultKey = null;
   activeVaultSalt = null;
@@ -200,10 +222,12 @@ export async function clearLocalVault() {
   await vaultIdbOp('del', VAULT_BIO_KEY).catch(() => {});
 }
 
-export async function sealLocalBytes(bytes) {
-  if (!activeVaultKey || !activeVaultSalt) return bytes;
+export async function sealLocalBytes(bytes, ctx = null) {
+  const key = ctx ? ctx.key : activeVaultKey;
+  const salt = ctx ? ctx.salt : activeVaultSalt;
+  if (!key || !salt) return bytes;
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  return sealDb(u8, activeVaultKey, activeVaultSalt);
+  return sealDb(u8, key, salt);
 }
 
 export async function openLocalBytes(bytes) {

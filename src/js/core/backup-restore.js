@@ -1,10 +1,10 @@
 // Fluxos de backup local (.lgp e .db individuais), restauração local/nuvem e limpeza da carteira.
 
 import { deriveSyncKey, openDb, sealDb } from '../security/encryption.js';
-import { clearLocalVault, isLocalVaultActive, syncVaultBiometrics } from '../security/local-vault.js';
+import { clearLocalVault, isLocalVaultActive, restoreLocalVault, suspendLocalVault, syncVaultBiometrics } from '../security/local-vault.js';
 import { SQL, db, setDb, dailyDb, setDailyDb, setStagedNotesQueue } from './state.js';
 import { refreshAllViews } from './events.js';
-import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, setSetting, updateDatabaseStats } from './database.js';
+import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, setSetting, updateDatabaseStats, waitForPendingPersist } from './database.js';
 import { renderStagingScreen } from '../notes/notes-manager.js';
 import { renderOnboarding } from '../portfolio/positions.js';
 import { updateSecurityUIState } from '../security/lock-screen.js';
@@ -201,10 +201,14 @@ export async function handleRestoreSQLiteFile(event) {
   }
 
   const confirmAction = async () => {
+    await waitForPendingPersist();
     let nextCentral=null, nextDaily=null;
     const previousCentral=db, previousDaily=dailyDb;
     const prevPinHash=getSetting('security_pin_hash')||'';
     let restored=false;
+    let vaultSnap=null;
+    let shouldClearVault=false;
+    let shouldSyncVaultBio=false;
     try {
       const pair=await unpackSyncPackage(packageBytes);
       if (pair.manifest.central.schemaVersion < LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION || pair.manifest.central.schemaVersion > LEDGERLY_SCHEMA_VERSION || pair.manifest.daily.schemaVersion !== 1) throw new Error('O backup usa versões de schema incompatíveis.');
@@ -219,17 +223,28 @@ export async function handleRestoreSQLiteFile(event) {
         const nextPinHash = getSetting('security_pin_hash') || '';
         const nextEnabled = getSetting('security_enabled') === '1' && Boolean(nextPinHash);
         if (!nextEnabled || (prevPinHash && nextPinHash !== prevPinHash)) {
-          await clearLocalVault();
+          shouldClearVault = true;
+          vaultSnap = suspendLocalVault();
         } else {
+          shouldSyncVaultBio = true;
+        }
+      }
+      await persistSQLiteToIndexedDB({suppressSync:true});
+      restored=true;
+      try {
+        if (shouldClearVault) {
+          await clearLocalVault();
+        } else if (shouldSyncVaultBio) {
           await syncVaultBiometrics({
             bioEnabled: getSetting('biometrics_enabled') === '1',
             bioCredId: getSetting('biometrics_cred_id') || ''
           });
         }
+      } catch (vaultError) {
+        console.warn('Backup restaurado, mas não foi possível atualizar metadados do cofre local:', vaultError);
       }
-      await persistSQLiteToIndexedDB({suppressSync:true});
-      restored=true;
     } catch(err) {
+      restoreLocalVault(vaultSnap);
       console.error('Erro ao restaurar conjunto SQLite:',err);
       try { if (db===nextCentral) setDb(previousCentral); if (dailyDb===nextDaily) setDailyDb(previousDaily); nextCentral?.close(); nextDaily?.close(); } catch(_) {}
       showToast((err && err.message) || 'O arquivo selecionado não é um conjunto Ledgerly válido.', 'error');

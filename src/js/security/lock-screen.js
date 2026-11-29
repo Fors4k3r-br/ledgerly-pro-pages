@@ -8,7 +8,9 @@ import {
   finishInitEncryptedSQLite,
   getSetting,
   persistSQLiteToIndexedDB,
-  setSetting
+  setSetting,
+  setSettingsBatch,
+  waitForPendingPersist
 } from '../core/database.js';
 import {
   clearLocalVault,
@@ -16,7 +18,9 @@ import {
   hasVaultBioKey,
   isLocalVaultActive,
   loadVaultMeta,
+  restoreLocalVault,
   rewrapVaultForNewPin,
+  suspendLocalVault,
   syncVaultBiometrics,
   unlockVaultWithBioKey,
   unlockVaultWithPin
@@ -241,14 +245,17 @@ export async function toggleLocalEncryption() {
       message: 'Os bancos central.db e daily.db voltarão a ficar sem criptografia no armazenamento local deste aparelho. Digite seu PIN para confirmar:',
       requirePin: true,
       onConfirm: async () => {
+        await waitForPendingPersist();
+        const vaultSnap = suspendLocalVault();
         try {
-          await clearLocalVault();
           await persistSQLiteToIndexedDB({ suppressSync: true });
+          await clearLocalVault();
           updateSecurityUIState();
           showToast('Criptografia local desativada. Dados regravados normalmente.', 'info');
         } catch (err) {
+          restoreLocalVault(vaultSnap);
           console.error('Erro ao desativar criptografia local:', err);
-          showToast('Não foi possível desativar a criptografia local.', 'error');
+          showToast('Não foi possível desativar a criptografia local. A proteção foi mantida.', 'error');
         }
       }
     });
@@ -257,7 +264,7 @@ export async function toggleLocalEncryption() {
 
   const res = await ledgerlyModal({
     title: 'Ativar criptografia no aparelho',
-    message: 'central.db e daily.db serão cifrados com AES-256-GCM no IndexedDB usando chave vinculada ao seu PIN.\n\nImportante: sem o PIN (ou biometria ativa neste aparelho), não será possível ler os dados locais. Mantenha o Google Drive ou um backup .lgp atualizado.\n\nDigite seu PIN atual para ativar:',
+    message: 'central.db e daily.db serão cifrados com AES-256-GCM no IndexedDB usando chave vinculada ao seu PIN.\n\nDica de segurança: um PIN de 4 dígitos protege contra leitura casual, mas recomendamos 6 ou mais dígitos para maior resistência caso o banco seja copiado. Sem o PIN (ou biometria ativa), os dados locais não podem ser lidos — mantenha o Google Drive ou um backup .lgp atualizado.\n\nDigite seu PIN atual para ativar:',
     password: 1,
     passwordPlaceholder: 'Digite seu PIN atual',
     minLength: 4,
@@ -276,12 +283,18 @@ export async function toggleLocalEncryption() {
   }
 
   try {
+    await waitForPendingPersist();
     const bioEnabled = getSetting('biometrics_enabled') === '1';
     const bioCredId = getSetting('biometrics_cred_id') || '';
     await enableLocalVaultWithPin(typedPin, { bioEnabled, bioCredId });
     await persistSQLiteToIndexedDB({ suppressSync: true });
     updateSecurityUIState();
-    showToast('Bancos locais criptografados com AES-256-GCM!', 'success');
+    showToast(
+      typedPin.length < 6
+        ? 'Cofre local ativado! Dica: use um PIN de 6+ dígitos para maior resistência offline.'
+        : 'Bancos locais criptografados com AES-256-GCM!',
+      'success'
+    );
   } catch (err) {
     console.error('Erro ao ativar criptografia local:', err);
     await clearLocalVault().catch(() => {});
@@ -327,16 +340,25 @@ export async function disableAppSecurity() {
       : 'Digite seu PIN atual para remover a proteção ao abrir o aplicativo:',
     requirePin: true,
     onConfirm: async () => {
-      if (isLocalVaultActive()) {
-        await clearLocalVault();
+      await waitForPendingPersist();
+      const vaultSnap = suspendLocalVault();
+      try {
+        await setSettingsBatch([
+          ['security_enabled', '0'],
+          ['security_pin_hash', ''],
+          ['biometrics_enabled', '0'],
+          ['security_lock_on_hide', '0']
+        ]);
+        if (vaultSnap) {
+          await clearLocalVault();
+        }
+        updateSecurityUIState();
+        showToast('Bloqueio por PIN e criptografia local desativados.', 'info');
+      } catch (err) {
+        restoreLocalVault(vaultSnap);
+        console.error('Erro ao desativar bloqueio por PIN:', err);
+        showToast('Não foi possível desativar o bloqueio. Seus dados continuam protegidos.', 'error');
       }
-      await setSetting('security_enabled', '0');
-      await setSetting('security_pin_hash', '');
-      await setSetting('biometrics_enabled', '0');
-      await setSetting('security_lock_on_hide', '0', { suppressSync: true });
-      await persistSQLiteToIndexedDB({ suppressSync: true });
-      updateSecurityUIState();
-      showToast('Bloqueio por PIN e criptografia local desativados.', 'info');
     }
   });
 }

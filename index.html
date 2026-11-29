@@ -157,6 +157,16 @@
       animation: syncLedPulse 1.15s ease-in-out infinite;
       transform-origin:center;
     }
+    @keyframes sheetSlideUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in.slide-in-from-bottom {
+      animation: sheetSlideUp .22s cubic-bezier(.22, 1, .36, 1) both;
+    }
+    body.bottom-sheet-open, body.bottom-sheet-open #appScroll {
+      overflow: hidden;
+    }
   </style>
 </head>
 <body class="flex flex-col overflow-hidden selection:bg-emerald-500 selection:text-slate-950">
@@ -1434,7 +1444,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label id="newPinLabel" class="block text-xs font-medium text-slate-300 mb-1">
-                Novo PIN (mín. 4 dígitos) *
+                Novo PIN (mín. 4 dígitos · 6+ p/ cofre) *
               </label>
               <input
                 type="password"
@@ -1524,6 +1534,9 @@
             </h2>
             <p class="text-xs text-slate-400 mt-1 leading-relaxed">
               Cifra <code>central.db</code> e <code>daily.db</code> no IndexedDB com <strong>AES-256-GCM</strong> antes de gravar no aparelho, protegidos por chave derivada do seu PIN.
+            </p>
+            <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">
+              Um PIN de 4 dígitos protege contra leitura casual; para maior resistência offline caso o armazenamento do navegador seja copiado, recomendamos um PIN de 6 ou mais dígitos.
             </p>
           </div>
           <span id="localVaultStatusPill" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">Em claro</span>

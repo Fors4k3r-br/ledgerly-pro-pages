@@ -3,7 +3,7 @@
 import { SQL, setSQL, db, setDb, dailyDb, setDailyDb, IDB_NAME, IDB_STORE, IDB_KEY, DAILY_IDB_KEY, LEGACY_IDB_KEY } from './state.js';
 import { escapeSavedNoteText } from './utils.js';
 import { notifyAfterPersist, notifyEmptyIdbRecovery, notifyFreshInstallReset } from './events.js';
-import { clearLocalVault, isLocalVaultActive, isSealedBytes, openLocalBytes, sealLocalBytes } from '../security/local-vault.js';
+import { clearLocalVault, getVaultCryptoContext, isSealedBytes, openLocalBytes, sealLocalBytes } from '../security/local-vault.js';
 import { applyTheme, showToast } from '../ui/navigation.js';
 
 // =========================================================================
@@ -236,11 +236,20 @@ function openIndexedDB() {
   });
 }
 
-export async function persistSQLiteToIndexedDB(options = {}) {
+let persistQueue = Promise.resolve();
+
+export function waitForPendingPersist() {
+  return persistQueue;
+}
+
+async function runPersistSQLiteToIndexedDB(options = {}) {
   if (!db || !dailyDb) return;
   const rawCentral = db.export(), rawDaily = dailyDb.export();
-  const centralData = isLocalVaultActive() ? await sealLocalBytes(rawCentral) : rawCentral;
-  const dailyData = isLocalVaultActive() ? await sealLocalBytes(rawDaily) : rawDaily;
+  // Captura o contexto criptográfico uma única vez por gravação serializada:
+  // impede que central.db e daily.db sejam gravados em estados mistos (um cifrado e outro não).
+  const vaultCtx = getVaultCryptoContext();
+  const centralData = vaultCtx ? await sealLocalBytes(rawCentral, vaultCtx) : rawCentral;
+  const dailyData = vaultCtx ? await sealLocalBytes(rawDaily, vaultCtx) : rawDaily;
   const idb = await openIndexedDB();
   return new Promise((resolve, reject) => {
     const tx = idb.transaction(IDB_STORE, 'readwrite');
@@ -265,6 +274,13 @@ export async function persistSQLiteToIndexedDB(options = {}) {
     tx.onerror = () => fail('Erro na transação de gravação do IndexedDB.');
     tx.onabort = () => fail('Transação de gravação no IndexedDB abortada (possível falta de espaço).');
   });
+}
+
+// Fila serializada: garante que duas gravações sobrepostas nunca intercalem export/cifragem/put no IndexedDB.
+export function persistSQLiteToIndexedDB(options = {}) {
+  const task = persistQueue.then(() => runPersistSQLiteToIndexedDB(options));
+  persistQueue = task.catch(() => {});
+  return task;
 }
 
 async function loadBinaryFromIndexedDB(key = IDB_KEY) {
@@ -310,6 +326,39 @@ export function getSetting(key) {
 export async function setSetting(key, value, options = {}) {
   db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', [key, String(value)]);
   await persistSQLiteToIndexedDB(options);
+}
+
+// Grava múltiplas configurações em uma única persistência com rollback em RAM se o IndexedDB falhar.
+export async function setSettingsBatch(entries, options = {}) {
+  const prev = entries.map(([key]) => [key, getSetting(key)]);
+  db.run('BEGIN TRANSACTION;');
+  try {
+    for (const [key, value] of entries) {
+      db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', [key, String(value)]);
+    }
+    db.run('COMMIT;');
+  } catch (err) {
+    try { db.run('ROLLBACK;'); } catch (_) {}
+    throw err;
+  }
+  try {
+    await persistSQLiteToIndexedDB(options);
+  } catch (persistErr) {
+    try {
+      db.run('BEGIN TRANSACTION;');
+      for (const [key, oldVal] of prev) {
+        if (oldVal === null) {
+          db.run('DELETE FROM configuracoes_seguranca WHERE chave = ?', [key]);
+        } else {
+          db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', [key, String(oldVal)]);
+        }
+      }
+      db.run('COMMIT;');
+    } catch (_) {
+      try { db.run('ROLLBACK;'); } catch (__) {}
+    }
+    throw persistErr;
+  }
 }
 
 // =========================================================================

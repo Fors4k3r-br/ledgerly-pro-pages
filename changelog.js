@@ -3,9 +3,26 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.50',
-  build: 74,
+  version: '1.4.52',
+  build: 76,
   entries: [
+    {
+      version: '1.4.52',
+      date: '2026-11-29',
+      notes: [
+        'Persistência serializada no IndexedDB (database.js + local-vault.js): todas as chamadas a persistSQLiteToIndexedDB agora passam por uma fila sequencial e capturam o contexto criptográfico uma única vez por gravação, eliminando o risco de gravações concorrentes deixarem central.db e daily.db em estados mistos (um cifrado e outro em claro).',
+        'Consistência RAM × IndexedDB em restaurações (google-drive.js + backup-restore.js): syncVaultBiometrics e clearLocalVault após a gravação em applyRemoteDb e handleRestoreSQLiteFile foram isolados em try/catch não fatal, impedindo rollback indevido da memória depois que o novo banco já foi salvo no IndexedDB.'
+      ]
+    },
+    {
+      version: '1.4.51',
+      date: '2026-11-29',
+      notes: [
+        'Cofre local atômico (prevenção de perda de dados): adicionados suspendLocalVault() e restoreLocalVault() em local-vault.js e setSettingsBatch() com rollback em database.js. Ao desativar a criptografia local, desativar o PIN, restaurar backup (.lgp ou Google Drive) ou excluir o banco local, os metadados do cofre só são removidos após o IndexedDB gravar com sucesso.',
+        'Botão Voltar (popstate): listener movido para fora do DOMContentLoaded em bootstrap.js, garantindo resposta imediata mesmo durante o desbloqueio ou sincronização inicial.',
+        'Polimento técnico e segurança: adicionadas regras CSS para a animação do modal da calculadora (animate-in / slide-in-from-bottom) e bloqueio de rolagem no fundo do menu (bottom-sheet-open), aviso console.warn no dispatcher de actions.js para ações desconhecidas e recomendação de PIN de 6+ dígitos para criptografia no aparelho.'
+      ]
+    },
     {
       version: '1.4.50',
       date: '2026-11-29',

@@ -312,8 +312,10 @@ const SUBMIT_ACTIONS = {
 document.addEventListener('click', event => {
   const selfEl = event.target instanceof Element ? event.target.closest('[data-click-self]') : null;
   if (selfEl && event.target === selfEl) {
-    const fn = CLICK_SELF_ACTIONS[selfEl.dataset.clickSelf];
+    const name = selfEl.dataset.clickSelf;
+    const fn = CLICK_SELF_ACTIONS[name];
     if (fn) fn(selfEl, event);
+    else console.warn(`[actions] Ação não registrada (data-click-self): "${name}"`);
     return;
   }
   const el = event.target instanceof Element ? event.target.closest('[data-click]') : null;
@@ -321,27 +323,35 @@ document.addEventListener('click', event => {
   if (event.detail > 0 && el instanceof HTMLElement && el.closest('#bottomNavigation, #sideMenu, header')) {
     el.blur();
   }
-  const fn = CLICK_ACTIONS[el.dataset.click];
+  const name = el.dataset.click;
+  const fn = CLICK_ACTIONS[name];
   if (fn) fn(el, event);
+  else console.warn(`[actions] Ação não registrada (data-click): "${name}"`);
 });
 
 document.addEventListener('change', event => {
   const el = event.target instanceof Element ? event.target.closest('[data-change]') : null;
   if (!el) return;
-  const fn = CHANGE_ACTIONS[el.dataset.change];
+  const name = el.dataset.change;
+  const fn = CHANGE_ACTIONS[name];
   if (fn) fn(el, event);
+  else console.warn(`[actions] Ação não registrada (data-change): "${name}"`);
 });
 
 document.addEventListener('input', event => {
   const el = event.target instanceof Element ? event.target.closest('[data-input]') : null;
   if (!el) return;
-  const fn = INPUT_ACTIONS[el.dataset.input];
+  const name = el.dataset.input;
+  const fn = INPUT_ACTIONS[name];
   if (fn) fn(el, event);
+  else console.warn(`[actions] Ação não registrada (data-input): "${name}"`);
 });
 
 document.addEventListener('submit', event => {
   const form = event.target instanceof Element ? event.target.closest('form[data-submit]') : null;
   if (!form) return;
-  const fn = SUBMIT_ACTIONS[form.dataset.submit];
+  const name = form.dataset.submit;
+  const fn = SUBMIT_ACTIONS[name];
   if (fn) fn(form, event);
+  else console.warn(`[actions] Ação não registrada (data-submit): "${name}"`);
 });
