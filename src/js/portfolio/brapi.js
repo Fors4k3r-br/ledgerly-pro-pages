@@ -317,7 +317,7 @@ function renderBrapiQuotaUI(overrides = {}) {
     sumAssets.textContent = `${plan.assetCount} ${plan.assetCount === 1 ? 'ativo' : 'ativos'}`;
   }
   if (sumPerAsset) {
-    sumPerAsset.textContent = plan.assetCount > 0 ? `${formatIntBR(plan.reqPerAssetDay)}x / dia` : '—';
+    sumPerAsset.textContent = plan.assetCount > 0 ? `${formatIntBR(plan.reqPerAssetDay)}x` : '—';
     sumPerAsset.className = plan.assetCount > 0 && plan.reqPerAssetDay === 0
       ? 'font-mono text-amber-300'
       : 'font-mono text-emerald-400';
