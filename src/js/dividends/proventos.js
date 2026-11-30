@@ -1,5 +1,7 @@
 // Cadastro, listagem, gráfico mensal, totalização e calendário automático de proventos (dividendos.json).
 
+import { isNativeApp } from '../native/native-bridge.js';
+import { DIVIDENDOS_REMOTE_URL } from '../native/native-config.js';
 import { db, isPrivacyMode, allPositionsData } from '../core/state.js';
 import { PROV_TIPOS, autoHideTooltipPlugin, escapeSavedNoteText, formatMoney, formatNumber, formatPercent, isoToBR, todayISO } from '../core/utils.js';
 import { refreshAllViews } from '../core/events.js';
@@ -46,7 +48,16 @@ export async function loadDividendCalendarFeed(forceRefresh = false) {
 
   const run = (async () => {
     try {
-      const resp = await fetch('./dividendos.json', { cache: forceRefresh ? 'no-cache' : 'default' });
+      let resp = null;
+      // App Android: o dividendos.json embutido no APK é só uma cópia de reserva (congelada no build).
+      // Busca primeiro a versão atualizada no GitHub Pages; se falhar (offline), usa a embutida.
+      if (isNativeApp() && DIVIDENDOS_REMOTE_URL) {
+        try {
+          const remote = await fetch(`${DIVIDENDOS_REMOTE_URL}?t=${Date.now()}`, { cache: 'no-store' });
+          if (remote.ok) resp = remote;
+        } catch (_) { /* sem rede: cai para a cópia embutida */ }
+      }
+      if (!resp) resp = await fetch('./dividendos.json', { cache: forceRefresh ? 'no-cache' : 'default' });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       if (!data || typeof data !== 'object' || Array.isArray(data) || !data.acoes || typeof data.acoes !== 'object') {

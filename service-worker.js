@@ -17,6 +17,7 @@ const CORE_SHELL = [
   "./src/js/security/encryption.js",
   "./src/js/security/local-vault.js",
   "./src/js/native/native-bridge.js",
+  "./src/js/native/native-config.js",
   "./src/js/reports/excel-export.js",
   "./src/js/reports/pdf-export.js",
   "./src/js/core/theme-init.js",

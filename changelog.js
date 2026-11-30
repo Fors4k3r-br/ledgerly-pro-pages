@@ -3,14 +3,14 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.59',
-  build: 83,
+  version: '1.4.60',
+  build: 84,
   entries: [
     {
-      version: '1.4.59',
+      version: '1.4.60',
       date: '2026-11-30',
       notes: [
-        'Versão Android (Capacitor): o app agora também pode ser gerado como APK pelo GitHub Actions (android.yml + capacitor.config.json). No app nativo, \"Sair\" fecha o aplicativo de verdade e a biometria usa o BiometricPrompt do Android (native-bridge.js + lock-screen.js). O PWA continua igual.'
+        'Versão Android (Capacitor): o app agora também pode ser gerado como APK pelo GitHub Actions (android.yml + capacitor.config.json). No app nativo, \"Sair\" fecha o aplicativo de verdade e a biometria usa o BiometricPrompt do Android (native-bridge.js + lock-screen.js). O PWA continua igual. No APK, a agenda de proventos (dividendos.json) é baixada do GitHub Pages, com a cópia embutida como reserva offline (proventos.js + native-config.js).'
       ]
     },
     {
