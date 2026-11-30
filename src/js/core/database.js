@@ -102,6 +102,96 @@ function ensureColumnOn(target, table, col, ddl) {
   if (!cols.includes(col)) target.run(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
 }
 
+export function formatAssetNameFromNote(especificacao, ticker) {
+  const cleanTicker = String(ticker || '').toUpperCase().trim().replace(/F$/, '');
+  let spec = String(especificacao || '').replace(/\s+/g, ' ').trim();
+  if (!spec) return null;
+  if (cleanTicker) {
+    const escaped = cleanTicker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const stripped = spec.replace(new RegExp(`\\s*[-–—]\\s*${escaped}F?$`, 'i'), '').trim();
+    if (stripped) spec = stripped;
+  }
+  if (!spec || spec.toUpperCase() === cleanTicker || spec.toUpperCase() === `${cleanTicker}F`) {
+    return null;
+  }
+  return spec;
+}
+
+export function upsertAssetMetadata(ticker, especificacao = null, timestamp = null, target = db) {
+  if (!target) return;
+  const cleanTicker = String(ticker || '').toUpperCase().trim();
+  if (!cleanTicker) return;
+  const cleanName = formatAssetNameFromNote(especificacao, cleanTicker);
+  const nowIso = timestamp || new Date().toISOString();
+
+  target.run(
+    'INSERT OR IGNORE INTO ativos (ticker, nome, atualizado_em) VALUES (?, ?, ?)',
+    [cleanTicker, cleanName, nowIso]
+  );
+
+  if (cleanName) {
+    target.run(
+      `UPDATE ativos
+       SET nome = CASE
+         WHEN nome IS NULL OR TRIM(nome) = '' OR UPPER(TRIM(nome)) = UPPER(ticker) OR LENGTH(?) >= LENGTH(TRIM(nome))
+           THEN ?
+         ELSE nome
+       END,
+       atualizado_em = ?
+       WHERE ticker = ?`,
+      [cleanName, cleanName, nowIso, cleanTicker]
+    );
+  } else {
+    target.run(
+      'UPDATE ativos SET atualizado_em = COALESCE(atualizado_em, ?) WHERE ticker = ?',
+      [nowIso, cleanTicker]
+    );
+  }
+}
+
+// Preenche registros antigos que tinham ativos.nome / ativos.atualizado_em ou cotacoes_atuais.atualizado_em nulos.
+// É idempotente: não altera linhas já preenchidas para não gerar diferenças artificiais na sincronização.
+function backfillAssetAndQuoteMetadata(target) {
+  const assetsToFill = rowsFromDatabase(
+    target,
+    "SELECT ticker, nome, criado_em, atualizado_em FROM ativos WHERE nome IS NULL OR TRIM(nome) = '' OR atualizado_em IS NULL"
+  );
+  if (assetsToFill.length) {
+    const nowIso = new Date().toISOString();
+    for (const asset of assetsToFill) {
+      let resolvedName = asset.nome && String(asset.nome).trim() ? String(asset.nome).trim() : null;
+      if (!resolvedName) {
+        const specs = rowsFromDatabase(
+          target,
+          "SELECT especificacao FROM operacoes WHERE UPPER(TRIM(ticker)) = UPPER(TRIM(?)) AND especificacao IS NOT NULL AND TRIM(especificacao) <> '' ORDER BY id DESC",
+          [asset.ticker]
+        );
+        for (const row of specs) {
+          const candidate = formatAssetNameFromNote(row.especificacao, asset.ticker);
+          if (candidate && (!resolvedName || candidate.length > resolvedName.length)) {
+            resolvedName = candidate;
+          }
+        }
+      }
+      const nextUpdatedAt = asset.atualizado_em || asset.criado_em || nowIso;
+      target.run(
+        'UPDATE ativos SET nome = COALESCE(NULLIF(TRIM(nome), \'\'), ?), atualizado_em = COALESCE(atualizado_em, ?) WHERE ticker = ?',
+        [resolvedName, nextUpdatedAt, asset.ticker]
+      );
+    }
+  }
+
+  const nullQuotes = rowsFromDatabase(target, 'SELECT COUNT(*) AS n FROM cotacoes_atuais WHERE atualizado_em IS NULL')[0]?.n || 0;
+  if (Number(nullQuotes) > 0) {
+    const lastSyncRow = rowsFromDatabase(
+      target,
+      "SELECT valor FROM configuracoes_seguranca WHERE chave = 'brapi_last_sync_iso' AND valor IS NOT NULL AND TRIM(valor) <> ''"
+    )[0];
+    const fallbackTs = (lastSyncRow && lastSyncRow.valor) || new Date().toISOString();
+    target.run('UPDATE cotacoes_atuais SET atualizado_em = ? WHERE atualizado_em IS NULL', [fallbackTs]);
+  }
+}
+
 export function createCentralSchema(target) {
   target.run('PRAGMA foreign_keys = ON;');
   const has = rowsFromDatabase(target, "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").length > 0;
@@ -110,6 +200,7 @@ export function createCentralSchema(target) {
   if (curVersion >= LEDGERLY_SCHEMA_VERSION) {
     ensureColumnOn(target, 'notas_corretagem', 'irrf', 'REAL DEFAULT 0');
     ensureColumnOn(target, 'operacoes', 'irrf', 'REAL DEFAULT 0');
+    backfillAssetAndQuoteMetadata(target);
     const ok = rowsFromDatabase(target, 'PRAGMA integrity_check');
     if (!ok.length || ok[0].integrity_check !== 'ok' || rowsFromDatabase(target, 'PRAGMA foreign_key_check').length) {
       throw new Error('Falha na validação do central.db.');
@@ -121,6 +212,7 @@ export function createCentralSchema(target) {
   if (curVersion >= LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION && curVersion < LEDGERLY_SCHEMA_VERSION) {
     ensureColumnOn(target, 'notas_corretagem', 'irrf', 'REAL DEFAULT 0');
     ensureColumnOn(target, 'operacoes', 'irrf', 'REAL DEFAULT 0');
+    backfillAssetAndQuoteMetadata(target);
     target.run("INSERT OR REPLACE INTO schema_migrations(version,descricao) VALUES (4,'Coluna irrf (imposto de renda dedo-duro) em notas_corretagem e operacoes')");
     const ok = rowsFromDatabase(target, 'PRAGMA integrity_check');
     if (!ok.length || ok[0].integrity_check !== 'ok' || rowsFromDatabase(target, 'PRAGMA foreign_key_check').length) {
@@ -149,9 +241,9 @@ export function createCentralSchema(target) {
     CREATE INDEX IF NOT EXISTS idx_proventos_ticker_data ON proventos(ticker,data_pagamento,id);
     CREATE INDEX IF NOT EXISTS idx_proventos_data ON proventos(data_pagamento,id);
     CREATE INDEX IF NOT EXISTS idx_proventos_corretora ON proventos(corretora_id,data_pagamento);
-    CREATE TRIGGER IF NOT EXISTS trg_operacoes_ensure_asset BEFORE INSERT ON operacoes BEGIN INSERT OR IGNORE INTO ativos(ticker) VALUES(UPPER(TRIM(NEW.ticker))); END;
-    CREATE TRIGGER IF NOT EXISTS trg_proventos_ensure_asset BEFORE INSERT ON proventos BEGIN INSERT OR IGNORE INTO ativos(ticker) VALUES(UPPER(TRIM(NEW.ticker))); END;
-    CREATE TRIGGER IF NOT EXISTS trg_cotacoes_ensure_asset BEFORE INSERT ON cotacoes_atuais BEGIN INSERT OR IGNORE INTO ativos(ticker) VALUES(UPPER(TRIM(NEW.ticker))); END;
+    CREATE TRIGGER IF NOT EXISTS trg_operacoes_ensure_asset BEFORE INSERT ON operacoes BEGIN INSERT OR IGNORE INTO ativos(ticker, nome, atualizado_em) VALUES(UPPER(TRIM(NEW.ticker)), NULLIF(TRIM(COALESCE(NEW.especificacao, '')), ''), CURRENT_TIMESTAMP); END;
+    CREATE TRIGGER IF NOT EXISTS trg_proventos_ensure_asset BEFORE INSERT ON proventos BEGIN INSERT OR IGNORE INTO ativos(ticker, atualizado_em) VALUES(UPPER(TRIM(NEW.ticker)), CURRENT_TIMESTAMP); END;
+    CREATE TRIGGER IF NOT EXISTS trg_cotacoes_ensure_asset BEFORE INSERT ON cotacoes_atuais BEGIN INSERT OR IGNORE INTO ativos(ticker, atualizado_em) VALUES(UPPER(TRIM(NEW.ticker)), CURRENT_TIMESTAMP); END;
   `);
   target.run("INSERT OR REPLACE INTO schema_migrations(version,descricao) VALUES (3,'Separação entre banco central da carteira e histórico patrimonial diário')");
   target.run("INSERT OR REPLACE INTO schema_migrations(version,descricao) VALUES (4,'Coluna irrf (imposto de renda dedo-duro) em notas_corretagem e operacoes')");
