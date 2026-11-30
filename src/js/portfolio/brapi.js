@@ -15,6 +15,11 @@ const B3_OPEN_HOUR = 10;
 const B3_CLOSE_HOUR = 18;
 const B3_TRADING_MINUTES = (B3_CLOSE_HOUR - B3_OPEN_HOUR) * 60; // 480 min (10h às 18h)
 const B3_WEEKDAYS = new Set(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+const FALLBACK_COOLDOWN_MS = 30000; // trava mínima (30 s) quando não há token/intervalo calculado
+
+let isBrapiSyncing = false;
+let allowNextTokenTest = false;
+let brapiCooldownTimer = null;
 
 function getB3TimeParts(date = new Date()) {
   try {
@@ -196,6 +201,85 @@ export function evaluateAutoSyncEligibility(plan, tickersCount, now = new Date()
   return { allowed: false, reason: 'market_closed' };
 }
 
+export function formatBrapiCooldown(remainingMs, detailed = true) {
+  const totalSec = Math.max(1, Math.ceil((Number(remainingMs) || 0) / 1000));
+  if (totalSec < 60) return `${totalSec} s`;
+  if (totalSec < 3600) {
+    const mins = detailed ? Math.floor(totalSec / 60) : Math.ceil(totalSec / 60);
+    const secs = totalSec % 60;
+    return detailed && secs > 0 ? `${mins} min ${secs} s` : `${mins} min`;
+  }
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.ceil((totalSec % 3600) / 60);
+  if (mins >= 60) return `${hours + 1}h`;
+  return mins > 0 ? `${hours}h ${mins}min` : `${hours}h`;
+}
+
+// Calcula a trava persistente entre atualizações usando brapi_last_sync_iso salvo no SQLite
+// e o intervalo do Controle de Requisições (plan.intervalMinutes), sobrevivendo a fechar/reabrir o app.
+export function getBrapiSyncCooldownStatus(plan, now = new Date(), lastSyncIso = null) {
+  const usesPlanInterval = Boolean(plan && plan.hasToken && plan.intervalMinutes > 0);
+  const cooldownMs = usesPlanInterval ? plan.intervalMinutes * 60000 : FALLBACK_COOLDOWN_MS;
+  const syncIso = lastSyncIso !== null ? lastSyncIso : (getSetting('brapi_last_sync_iso') || '');
+  const lastSyncMs = syncIso ? Date.parse(syncIso) : NaN;
+
+  if (!Number.isFinite(lastSyncMs)) {
+    return { locked: false, remainingMs: 0, cooldownMs, usesPlanInterval };
+  }
+
+  const elapsedMs = now.getTime() - lastSyncMs;
+  if (elapsedMs < 0 || elapsedMs >= cooldownMs) {
+    return { locked: false, remainingMs: 0, cooldownMs, usesPlanInterval };
+  }
+
+  // Para intervalo diário (1x por pregão = 480 min), libera ao virar o dia na B3 se a cota de hoje estiver intacta.
+  if (usesPlanInterval && plan.intervalMinutes >= B3_TRADING_MINUTES && plan.dailyUsed === 0) {
+    const nowParts = getB3TimeParts(now);
+    const lastParts = getB3TimeParts(new Date(lastSyncMs));
+    if (lastParts.dayKey !== nowParts.dayKey) {
+      return { locked: false, remainingMs: 0, cooldownMs, usesPlanInterval };
+    }
+  }
+
+  return {
+    locked: true,
+    remainingMs: cooldownMs - elapsedMs,
+    cooldownMs,
+    usesPlanInterval
+  };
+}
+
+function updateBrapiCooldownSubLabel(planOverride = null) {
+  if (brapiCooldownTimer) {
+    clearTimeout(brapiCooldownTimer);
+    brapiCooldownTimer = null;
+  }
+  const subEl = document.getElementById('brapiSyncSubLabel');
+  if (!subEl || isAppExited || !db) return;
+
+  if (isBrapiSyncing) {
+    subEl.textContent = 'Atualizando cotações…';
+    return;
+  }
+
+  const plan = planOverride || computeBrapiQuotaPlan();
+  const status = getBrapiSyncCooldownStatus(plan);
+  if (!status.locked) {
+    subEl.textContent = 'Toque para atualizar';
+    return;
+  }
+
+  subEl.textContent = `Próxima atualização em ${formatBrapiCooldown(status.remainingMs, false)}`;
+  const nextTickMs = status.remainingMs <= 60000
+    ? Math.min(status.remainingMs, 5000) + 50
+    : ((status.remainingMs % 60000) || 60000) + 50;
+  brapiCooldownTimer = setTimeout(() => {
+    brapiCooldownTimer = null;
+    if (isAppExited || !db) return;
+    try { updateBrapiCooldownSubLabel(); } catch (_) {}
+  }, nextTickMs);
+}
+
 function normalizeErrorText(text) {
   return String(text || '')
     .normalize('NFD')
@@ -344,6 +428,8 @@ function renderBrapiQuotaUI(overrides = {}) {
       ruleHint.className = 'text-[11px] text-slate-400 leading-relaxed pt-2 border-t border-slate-800/80';
     }
   }
+
+  updateBrapiCooldownSubLabel(plan);
 }
 
 export function renderApiStatus() {
@@ -415,6 +501,7 @@ export async function saveBrapiConfig(event) {
   if (token !== prevToken) {
     updates.push(['brapi_api_exhausted_month', '']);
     updates.push(['brapi_api_exhausted_msg', '']);
+    allowNextTokenTest = Boolean(token);
   }
 
   await setSettingsBatch(updates);
@@ -508,14 +595,17 @@ export async function toggleBrapiAutoSync(checked) {
 export async function testAndSyncBrapiConnection() {
   const inputToken = document.getElementById('brapiTokenInput').value.trim();
   const prevToken = (getSetting('brapi_token') || '').trim();
+  let ignoreCooldown = allowNextTokenTest;
   if (inputToken && inputToken !== prevToken) {
     const updates = [['brapi_token', inputToken], ['brapi_api_exhausted_month', ''], ['brapi_api_exhausted_msg', '']];
     if (!getSetting('brapi_monthly_limit')) updates.push(['brapi_monthly_limit', String(DEFAULT_MONTHLY_LIMIT)]);
     if (!getSetting('brapi_control_mode')) updates.push(['brapi_control_mode', 'auto']);
     await setSettingsBatch(updates);
     loadBrapiSettingsToUI();
+    ignoreCooldown = true;
   }
-  await syncAllQuotesFromBrapi(false, true);
+  allowNextTokenTest = false;
+  await syncAllQuotesFromBrapi(false, true, { ignoreCooldown });
 }
 
 async function confirmManualOverrideIfLimited(plan, tickersCount) {
@@ -558,8 +648,13 @@ function writeUsageCountersToDb(dayKey, dailyCount, monthKey, monthlyCount) {
   db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_usage_month_count', String(monthlyCount)]);
 }
 
-export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = false) {
+export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = false, options = {}) {
   if (isAppExited || !db) return;
+  if (isBrapiSyncing) {
+    if (!silent) showToast('Atualização de cotações já está em andamento.', 'info');
+    return;
+  }
+
   const token = (getSetting('brapi_token') || '').trim();
   const positions = getConsolidatedPositions().filter(p => p.qtdAtual > 0);
 
@@ -585,14 +680,28 @@ export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = 
       return;
     }
   } else {
+    if (!options.ignoreCooldown) {
+      const cooldown = getBrapiSyncCooldownStatus(plan);
+      if (cooldown.locked) {
+        updateBrapiCooldownSubLabel(plan);
+        const waitText = formatBrapiCooldown(cooldown.remainingMs, true);
+        const intervalInfo = cooldown.usesPlanInterval
+          ? ` (intervalo: ${formatIntervalLabel(plan.intervalMinutes, plan.reqPerAssetDay, plan.assetCount)})`
+          : '';
+        showToast(`Aguarde ${waitText} para atualizar novamente${intervalInfo}.`, 'info');
+        return;
+      }
+    }
     const proceed = await confirmManualOverrideIfLimited(plan, tickersToFetch.length);
     if (!proceed || isAppExited || !db) return;
   }
 
+  isBrapiSyncing = true;
   const icon = document.getElementById('iconSyncBrapiCarteira');
   const btn = document.getElementById('btnSyncBrapiCarteira');
   if (icon) icon.classList.add('animate-spin');
   if (btn) btn.disabled = true;
+  updateBrapiCooldownSubLabel(plan);
 
   const statusText = document.getElementById('brapiConfigStatusText');
   if (statusText) statusText.textContent = 'Consultando brapi.dev...';
@@ -729,10 +838,12 @@ export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = 
       showToast('Erro ao buscar na brapi.dev. Verifique se o Token API é necessário ou válido.', 'error');
     }
   } finally {
+    isBrapiSyncing = false;
     const iconEl = document.getElementById('iconSyncBrapiCarteira');
     if (iconEl) iconEl.classList.remove('animate-spin');
     const btnEl = document.getElementById('btnSyncBrapiCarteira');
     if (btnEl) btnEl.disabled = false;
+    if (!isAppExited && db) updateBrapiCooldownSubLabel();
   }
 }
 

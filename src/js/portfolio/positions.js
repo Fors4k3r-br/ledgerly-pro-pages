@@ -416,11 +416,7 @@ export function updateQuotesLabel() {
     el.textContent = `Cotações atualizadas ${dia} às ${hm}`;
   } else el.textContent = old ? `Cotações: última atualização ${old}` : 'Cotações ainda não atualizadas';
 }
-let lastQuoteTap = 0;
 export function onQuotesBlockTap() {
-  const wait = 30000 - (Date.now() - lastQuoteTap);
-  if (wait > 0) { showToast(`Aguarde ${Math.ceil(wait / 1000)} s para atualizar de novo.`, 'info'); return; }
-  lastQuoteTap = Date.now();
   requestQuotesSync();
 }
 setInterval(() => { if (isAppExited || !db) return; try { updateQuotesLabel(); } catch (_) {} }, 60000);
