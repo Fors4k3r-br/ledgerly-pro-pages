@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.64',
-  build: 88,
+  version: '1.4.65',
+  build: 89,
   entries: [
+    {
+      version: '1.4.65',
+      date: '2026-11-30',
+      notes: [
+        'Trava persistente de atualização da API brapi.dev baseada no banco de dados (brapi.js, positions.js e index.html): removida a trava de 30 s em memória (que zerava ao fechar e reabrir o app) e centralizado o bloqueio no horário da última sincronização salvo no SQLite (brapi_last_sync_iso) usando o intervalo calculado no Controle de Requisições. A trava vale em todos os botões de sincronização, persiste mesmo após fechar/reabrir o aplicativo ou trocar de aparelho sincronizado, exibe no cartão da Carteira quanto falta para a próxima atualização e impede chamadas simultâneas por duplo clique.'
+      ]
+    },
     {
       version: '1.4.64',
       date: '2026-11-30',
