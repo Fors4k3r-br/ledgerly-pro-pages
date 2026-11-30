@@ -3,7 +3,7 @@
 import { isNativeApp } from '../native/native-bridge.js';
 import { CHANGELOG_REMOTE_URL, DIVIDENDOS_REMOTE_URL } from '../native/native-config.js';
 import { isLocalEmpty } from '../sync/google-drive.js';
-import { ledgerlyModal, showToast } from '../ui/navigation.js';
+import { ledgerlyModal, showToast, toggleSideMenu } from '../ui/navigation.js';
 
 // ===== VERSÃO E NOVIDADES =====
 const APP_INFO = globalThis.LEDGERLY_CHANGELOG || { version: '0.0.0', build: 0, entries: [] };
@@ -34,6 +34,8 @@ function askWorkerInfo(worker) {
 }
 function setPendingUpdate(worker) {
   pendingWorker = worker;
+  const installBanner = document.getElementById('installBanner');
+  if (installBanner) installBanner.classList.add('hidden');
   const banner = document.getElementById('updateBanner'), btn = document.getElementById('updateBtn');
   if (banner) banner.classList.remove('hidden');
   if (btn) btn.onclick = () => showUpdateDialog();
@@ -214,3 +216,148 @@ if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNat
     } catch (error) { console.error('Falha ao registrar Service Worker:', error); }
   });
 }
+
+// ===== AVISO DE INSTALAÇÃO DO PWA (NAVEGADOR MOBILE) =====
+const INSTALL_DISMISSED_KEY = 'ledgerly_install_dismissed';
+let deferredInstallPrompt = null;
+let isIosInstallFallback = false;
+
+function isStandaloneMode() {
+  try {
+    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    if (window.navigator && window.navigator.standalone === true) return true;
+  } catch (_) {}
+  return false;
+}
+
+function isIosSafariBrowser() {
+  try {
+    const ua = navigator.userAgent || '';
+    const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+    return Boolean(isIos && isSafari);
+  } catch (_) {
+    return false;
+  }
+}
+
+function isInstallBannerDismissed() {
+  try { return localStorage.getItem(INSTALL_DISMISSED_KEY) === '1'; } catch (_) { return false; }
+}
+
+function setInstallUiVisibility({ showBanner, showMenuBtn, iosMode = false }) {
+  const banner = document.getElementById('installBanner');
+  const titleEl = document.getElementById('installBannerTitle');
+  const textEl = document.getElementById('installBannerText');
+  const installBtn = document.getElementById('installPwaBtn');
+  const menuBtn = document.getElementById('sideMenuInstallBtn');
+
+  if (menuBtn) {
+    menuBtn.classList.toggle('hidden', !showMenuBtn);
+  }
+  if (!banner) return;
+
+  if (!showBanner) {
+    banner.classList.add('hidden');
+    return;
+  }
+
+  // Não sobrepõe o banner de atualização se ele já estiver visível.
+  const updateBanner = document.getElementById('updateBanner');
+  if (updateBanner && !updateBanner.classList.contains('hidden')) {
+    banner.classList.add('hidden');
+    return;
+  }
+
+  if (iosMode) {
+    if (titleEl) titleEl.textContent = 'Instalar Ledgerly Pro no iPhone/iPad';
+    if (textEl) textEl.textContent = 'Toque em Compartilhar e depois em “Adicionar à Tela de Início”.';
+    if (installBtn) installBtn.classList.add('hidden');
+  } else {
+    if (titleEl) titleEl.textContent = 'Instalar Ledgerly Pro no celular';
+    if (textEl) textEl.textContent = 'Acesso rápido pela tela inicial e uso em tela cheia.';
+    if (installBtn) installBtn.classList.remove('hidden');
+  }
+  banner.classList.remove('hidden');
+}
+
+function refreshInstallPromptUI() {
+  if (isNativeApp() || isStandaloneMode()) {
+    setInstallUiVisibility({ showBanner: false, showMenuBtn: false });
+    return;
+  }
+  const dismissed = isInstallBannerDismissed();
+  if (deferredInstallPrompt) {
+    setInstallUiVisibility({ showBanner: !dismissed, showMenuBtn: true, iosMode: false });
+    return;
+  }
+  if (isIosInstallFallback) {
+    setInstallUiVisibility({ showBanner: !dismissed, showMenuBtn: true, iosMode: true });
+    return;
+  }
+  setInstallUiVisibility({ showBanner: false, showMenuBtn: false });
+}
+
+export async function triggerPwaInstall() {
+  try { toggleSideMenu(false); } catch (_) {}
+  if (isNativeApp() || isStandaloneMode()) {
+    setInstallUiVisibility({ showBanner: false, showMenuBtn: false });
+    return;
+  }
+
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    try {
+      await promptEvent.prompt();
+      await promptEvent.userChoice;
+    } catch (err) {
+      console.warn('Prompt de instalação PWA não concluído:', err);
+    } finally {
+      setInstallUiVisibility({ showBanner: false, showMenuBtn: false });
+    }
+    return;
+  }
+
+  if (isIosInstallFallback) {
+    await ledgerlyModal({
+      title: 'Instalar Ledgerly Pro no iOS',
+      message: '1. Toque no botão Compartilhar na barra do Safari.\n2. Role e toque em “Adicionar à Tela de Início”.\n3. Confirme em “Adicionar” para abrir o app em tela cheia.',
+      buttons: [{ label: 'Entendi', value: 'ok', primary: true }]
+    });
+    return;
+  }
+
+  showToast('Use o menu do navegador e toque em “Instalar aplicativo” ou “Adicionar à tela inicial”.', 'info');
+}
+
+export function dismissInstallBanner() {
+  try { localStorage.setItem(INSTALL_DISMISSED_KEY, '1'); } catch (_) {}
+  const banner = document.getElementById('installBanner');
+  if (banner) banner.classList.add('hidden');
+}
+
+if (!isNativeApp()) {
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    isIosInstallFallback = false;
+    refreshInstallPromptUI();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    isIosInstallFallback = false;
+    try { localStorage.removeItem(INSTALL_DISMISSED_KEY); } catch (_) {}
+    setInstallUiVisibility({ showBanner: false, showMenuBtn: false });
+    showToast('Ledgerly Pro instalado com sucesso!', 'success');
+  });
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (!isStandaloneMode() && !deferredInstallPrompt && isIosSafariBrowser()) {
+      isIosInstallFallback = true;
+    }
+    refreshInstallPromptUI();
+  });
+}
+// ===== FIM AVISO DE INSTALAÇÃO DO PWA =====
