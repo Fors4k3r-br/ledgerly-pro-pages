@@ -5,7 +5,7 @@ import { parseSinacorNote } from './note-parser.js';
 import { db, isAppExited, stagedNotesQueue, setStagedNotesQueue } from '../core/state.js';
 import { arrayBufferToBase64, escapeSavedNoteText, formatMoney, formatNumber } from '../core/utils.js';
 import { refreshAllViews } from '../core/events.js';
-import { ensureCorretora, onManCorretoraChange, persistSQLiteToIndexedDB, queryAll } from '../core/database.js';
+import { ensureCorretora, onManCorretoraChange, persistSQLiteToIndexedDB, queryAll, upsertAssetMetadata } from '../core/database.js';
 import { openConfirmDialog, pushOverlayHistoryStep, showToast, switchTab } from '../ui/navigation.js';
 
 export function setTodayDateOnManualForm() {
@@ -562,6 +562,8 @@ export async function commitStagedNotesToSQLite() {
           db.run('UPDATE notas_corretagem SET corretora_id = ? WHERE id = ?', [corretoraId, existingNote.id]);
         }
         for (const op of note.operacoes) {
+          const opTicker = (op.ticker || 'ATIVO').toUpperCase().trim();
+          const opSpec = op.especificacao || op.ticker;
           db.run(
             `INSERT INTO operacoes (
               nota_id, numero_nota, data_operacao, ticker, especificacao,
@@ -572,8 +574,8 @@ export async function commitStagedNotesToSQLite() {
               existingNote.id,
               existingNote.numero_controle,
               note.data_pregao || existingNote.data_pregao,
-              (op.ticker || 'ATIVO').toUpperCase().trim(),
-              op.especificacao || op.ticker,
+              opTicker,
+              opSpec,
               op.tipo_ordem || 'C',
               Number(op.quantidade) || 0,
               Number(op.preco_unitario) || 0,
@@ -585,6 +587,7 @@ export async function commitStagedNotesToSQLite() {
               corretoraId
             ]
           );
+          upsertAssetMetadata(opTicker, opSpec);
         }
         completedCount++;
         restoredOpsTotal += note.operacoes.length;
@@ -620,6 +623,8 @@ export async function commitStagedNotesToSQLite() {
       const notaId = noteIdRow ? noteIdRow.id : null;
 
       for (const op of note.operacoes) {
+        const opTicker = (op.ticker || 'ATIVO').toUpperCase().trim();
+        const opSpec = op.especificacao || op.ticker;
         db.run(
           `INSERT INTO operacoes (
             nota_id, numero_nota, data_operacao, ticker, especificacao,
@@ -630,8 +635,8 @@ export async function commitStagedNotesToSQLite() {
             notaId,
             note.numero_controle,
             note.data_pregao,
-            (op.ticker || 'ATIVO').toUpperCase().trim(),
-            op.especificacao || op.ticker,
+            opTicker,
+            opSpec,
             op.tipo_ordem || 'C',
             Number(op.quantidade) || 0,
             Number(op.preco_unitario) || 0,
@@ -643,6 +648,7 @@ export async function commitStagedNotesToSQLite() {
             corretoraId
           ]
         );
+        upsertAssetMetadata(opTicker, opSpec);
       }
 
       importedCount++;
@@ -757,6 +763,8 @@ async function restoreMissingOpsFromArchivedNote(noteRow, parsedNote) {
       db.run('UPDATE notas_corretagem SET corretora_id = ? WHERE id = ?', [corretoraId, noteRow.id]);
     }
     for (const op of toInsert) {
+      const opTicker = (op.ticker || 'ATIVO').toUpperCase().trim();
+      const opSpec = op.especificacao || op.ticker;
       db.run(
         `INSERT INTO operacoes (
           nota_id, numero_nota, data_operacao, ticker, especificacao,
@@ -767,8 +775,8 @@ async function restoreMissingOpsFromArchivedNote(noteRow, parsedNote) {
           noteRow.id,
           noteRow.numero_controle,
           noteRow.data_pregao || parsedNote.data_pregao,
-          (op.ticker || 'ATIVO').toUpperCase().trim(),
-          op.especificacao || op.ticker,
+          opTicker,
+          opSpec,
           op.tipo_ordem || 'C',
           Number(op.quantidade) || 0,
           Number(op.preco_unitario) || 0,
@@ -780,6 +788,7 @@ async function restoreMissingOpsFromArchivedNote(noteRow, parsedNote) {
           corretoraId
         ]
       );
+      upsertAssetMetadata(opTicker, opSpec);
     }
     db.run('COMMIT;');
   } catch (err) {
@@ -1051,7 +1060,7 @@ export async function saveManualOperation(event) {
     return;
   }
 
-  if (numNota !== 'MANUAL' && isNoteAlreadyInSQLite(numNota)) {
+  if (numNota !== 'MANUAL' && Boolean(getNoteInSQLite(numNota))) {
     showToast(`A nota ${numNota} já existe no banco de dados!`, 'error');
     return;
   }
@@ -1089,6 +1098,7 @@ export async function saveManualOperation(event) {
       corretoraId
     ]
   );
+  upsertAssetMetadata(ticker, especificacao);
 
   await persistSQLiteToIndexedDB();
   document.getElementById('manualForm').reset();
