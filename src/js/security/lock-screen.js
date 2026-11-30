@@ -26,6 +26,7 @@ import {
   unlockVaultWithBioKey,
   unlockVaultWithPin
 } from './local-vault.js';
+import { isNativeApp, nativeBiometricAuthenticate, nativeBiometryAvailable, nativeExitApp } from '../native/native-bridge.js';
 import { ledgerlyModal, openConfirmDialog, rewindSameDocumentHistory, showToast, switchTab, toggleSideMenu } from '../ui/navigation.js';
 
 // =========================================================================
@@ -186,6 +187,23 @@ export async function toggleSmartphoneBiometrics() {
     await syncVaultBiometrics({ bioEnabled: false, bioCredId: '' });
     updateSecurityUIState();
     showToast('Biometria do smartphone desativada.', 'info');
+    return;
+  }
+
+  if (isNativeApp()) {
+    if (!(await nativeBiometryAvailable())) {
+      showToast('Nenhuma biometria cadastrada neste aparelho. Cadastre uma nas configurações do Android.', 'error');
+      return;
+    }
+    if (!(await nativeBiometricAuthenticate('Confirme para ativar a biometria'))) {
+      showToast('Biometria não confirmada.', 'info');
+      return;
+    }
+    await setSetting('biometrics_cred_id', 'native');
+    await setSetting('biometrics_enabled', '1');
+    await syncVaultBiometrics({ bioEnabled: true, bioCredId: 'native' });
+    updateSecurityUIState();
+    showToast('Biometria / Segurança do Smartphone vinculada com sucesso!', 'success');
     return;
   }
 
@@ -649,21 +667,30 @@ export async function triggerBiometricUnlock() {
 
   bioPromptInFlight = true;
   try {
-    const challenge = new Uint8Array(32);
-    crypto.getRandomValues(challenge);
-    const binaryId = atob(credentialIdBase64);
-    const credentialId = Uint8Array.from(binaryId, char => char.charCodeAt(0));
+    let assertion;
+    if (isNativeApp()) {
+      assertion = await nativeBiometricAuthenticate('Desbloquear o Ledgerly Pro');
+    } else {
+      const challenge = new Uint8Array(32);
+      crypto.getRandomValues(challenge);
+      const binaryId = atob(credentialIdBase64);
+      const credentialId = Uint8Array.from(binaryId, char => char.charCodeAt(0));
 
-    const assertion = await navigator.credentials.get({
-      publicKey: {
-        challenge,
-        allowCredentials: [{ type: 'public-key', id: credentialId }],
-        userVerification: 'required',
-        timeout: 60000
-      }
-    });
+      assertion = await navigator.credentials.get({
+        publicKey: {
+          challenge,
+          allowCredentials: [{ type: 'public-key', id: credentialId }],
+          userVerification: 'required',
+          timeout: 60000
+        }
+      });
+    }
 
-    if (!assertion) return;
+    if (!assertion) {
+      const subtitle = document.getElementById('lockScreenSubtitle');
+      if (subtitle) subtitle.textContent = 'Biometria não concluída. Tente novamente ou toque em “Usar PIN”.';
+      return;
+    }
 
     if (pendingVaultUnlock) {
       const ctx = pendingVaultUnlock;
@@ -917,6 +944,10 @@ async function executeSafeAppExit() {
   // e tenta fechar o PWA. Nunca avança para trás além da raiz do documento, pois em PWAs com
   // histórico anterior isso faria o navegador recarregar o app e reabrir a tela de bloqueio.
   await pauseMs(220);
+  // App Android (Capacitor): fecha a Activity de verdade. No PWA isso não é possível.
+  if (await nativeExitApp()) {
+    await pauseMs(400);
+  }
   rewindSameDocumentHistory();
   try { window.close(); } catch (_) {}
   await pauseMs(300);

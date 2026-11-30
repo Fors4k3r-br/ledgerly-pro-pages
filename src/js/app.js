@@ -3,6 +3,7 @@
 import '../../changelog.js';
 import './portfolio/sectors-data.js';
 
+import './native/native-bridge.js';
 import './core/state.js';
 import './core/events.js';
 import './core/utils.js';

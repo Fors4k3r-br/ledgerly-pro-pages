@@ -1,0 +1,9 @@
+{
+  "appId": "br.com.ledgerly.pro",
+  "appName": "Ledgerly Pro",
+  "webDir": "www",
+  "backgroundColor": "#070b14",
+  "android": {
+    "allowMixedContent": false
+  }
+}

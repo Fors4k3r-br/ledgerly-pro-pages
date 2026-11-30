@@ -1,6 +1,17 @@
 {
   "name": "ledgerly-pro",
   "private": true,
-  "scripts": { "build:css": "tailwindcss -c tailwind.config.js -i src/input.css -o assets/tailwind.css --minify" },
-  "devDependencies": { "tailwindcss": "3.4.17" }
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i src/input.css -o assets/tailwind.css --minify"
+  },
+  "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "10.0.0",
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "tailwindcss": "3.4.17"
+  }
 }
