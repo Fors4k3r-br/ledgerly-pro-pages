@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.63',
-  build: 87,
+  version: '1.4.64',
+  build: 88,
   entries: [
+    {
+      version: '1.4.64',
+      date: '2026-11-30',
+      notes: [
+        'Correção definitiva em ativos.nome ao atualizar cotações (brapi.js + positions.js): substituído "INSERT OR REPLACE INTO cotacoes_atuais" por UPSERT ("ON CONFLICT(ticker) DO UPDATE"). No SQLite, o "OR REPLACE" da consulta externa sobrescrevia o "OR IGNORE" dentro do trigger trg_cotacoes_ensure_asset, apagando e recriando a linha do ativo com nome nulo e novo criado_em a cada atualização de cotação.'
+      ]
+    },
     {
       version: '1.4.63',
       date: '2026-11-30',
