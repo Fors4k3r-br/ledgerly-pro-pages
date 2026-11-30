@@ -594,7 +594,14 @@ export async function updateTickerQuote(ticker) {
   }
   const cleanTicker = String(ticker || '').toUpperCase().trim();
   const quoteTs = new Date().toISOString();
-  db.run('INSERT OR REPLACE INTO cotacoes_atuais (ticker, preco_atual, atualizado_em) VALUES (?, ?, ?)', [cleanTicker, val, quoteTs]);
+  db.run(
+    `INSERT INTO cotacoes_atuais (ticker, preco_atual, atualizado_em)
+     VALUES (?, ?, ?)
+     ON CONFLICT(ticker) DO UPDATE SET
+       preco_atual = excluded.preco_atual,
+       atualizado_em = excluded.atualizado_em`,
+    [cleanTicker, val, quoteTs]
+  );
   upsertAssetMetadata(cleanTicker, null, quoteTs);
   await persistSQLiteToIndexedDB();
   refreshAllViews();

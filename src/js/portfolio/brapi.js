@@ -631,7 +631,11 @@ export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = 
         const cleanTicker = ticker.toUpperCase().trim();
         const quoteTs = new Date().toISOString();
         db.run(
-          'INSERT OR REPLACE INTO cotacoes_atuais (ticker, preco_atual, atualizado_em) VALUES (?, ?, ?)',
+          `INSERT INTO cotacoes_atuais (ticker, preco_atual, atualizado_em)
+           VALUES (?, ?, ?)
+           ON CONFLICT(ticker) DO UPDATE SET
+             preco_atual = excluded.preco_atual,
+             atualizado_em = excluded.atualizado_em`,
           [cleanTicker, result.regularMarketPrice, quoteTs]
         );
         upsertAssetMetadata(cleanTicker, null, quoteTs);
