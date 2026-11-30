@@ -97,6 +97,8 @@
     }
     /* Reserva espaço real no contêiner rolável para a barra fixa e a área segura. */
     #appScroll > main { padding-bottom:calc(6rem + var(--sab)); }
+    /* Banner de instalação do PWA posicionado acima da barra inferior fixa. */
+    #installBanner { bottom:calc(5.25rem + var(--sab)); }
     .bottom-nav-item { min-width:0; min-height:3.65rem; display:flex; align-items:center; justify-content:center; background:transparent; border:0; box-shadow:none; color:rgb(var(--s-400)); border-radius:1rem; -webkit-tap-highlight-color:transparent; user-select:none; transition:color .18s,transform .12s; }
     .bottom-nav-item svg { width:1.85rem; height:1.85rem; stroke-width:1.8; }
     .bottom-nav-item:active { transform:scale(.94); }
@@ -358,6 +360,7 @@
       <button type="button" data-menu-tab="conferencia" data-click="navigateFromMenu" data-arg="conferencia" class="side-menu-item"><i data-lucide="clipboard-check"></i><span>Conferência</span></button>
       <div class="my-3 border-t border-slate-800"></div>
       <button type="button" data-menu-tab="config" data-click="navigateFromMenu" data-arg="config" class="side-menu-item"><i data-lucide="settings"></i><span>Configurações</span></button>
+      <button type="button" id="sideMenuInstallBtn" data-click="triggerPwaInstall" class="side-menu-item hidden"><i data-lucide="download"></i><span>Instalar aplicativo</span></button>
       <button type="button" data-click="requestExitApp" class="side-menu-item side-menu-item-danger"><i data-lucide="log-out"></i><span>Sair</span></button>
     </nav>
   </aside>
@@ -2175,6 +2178,19 @@
   <div id="toastContainer" class="fixed top-16 right-4 left-4 sm:left-auto sm:w-80 z-[95] pointer-events-none space-y-2"></div>
 
   <!-- A navegação principal agora fica no menu lateral retrátil. -->
+
+  <div id="installBanner" class="hidden fixed left-4 right-4 z-[90] max-w-sm mx-auto glass-card rounded-2xl p-3.5 border border-emerald-500/40 shadow-2xl flex items-center justify-between gap-3" role="status" aria-live="polite">
+    <div class="min-w-0">
+      <p id="installBannerTitle" class="text-xs font-bold text-white truncate">Instalar Ledgerly Pro no celular</p>
+      <p id="installBannerText" class="text-[11px] text-slate-300 leading-snug mt-0.5">Acesso rápido pela tela inicial e uso em tela cheia.</p>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="installPwaBtn" type="button" data-click="triggerPwaInstall" class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition">Instalar</button>
+      <button id="dismissInstallBtn" type="button" data-click="dismissInstallBanner" aria-label="Fechar aviso de instalação" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </div>
 
   <div id="updateBanner" class="hidden fixed bottom-4 left-4 right-4 z-[100] max-w-sm mx-auto glass-card rounded-2xl p-3.5 border border-indigo-500/40 shadow-2xl flex items-center justify-between gap-3" role="status">
     <span class="text-xs font-semibold text-indigo-200">Nova versão disponível.</span>

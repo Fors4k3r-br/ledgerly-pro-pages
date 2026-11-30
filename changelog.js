@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.68',
-  build: 92,
+  version: '1.4.69',
+  build: 93,
   entries: [
+    {
+      version: '1.4.69',
+      date: '2026-11-30',
+      notes: [
+        'Aviso de instalação do PWA no navegador móvel (index.html, updates-and-sw.js e actions.js): quando acessado pelo navegador fora do modo instalado, o app agora exibe um banner discreto acima da barra inferior (e um atalho "Instalar aplicativo" no menu lateral) para instalar o Ledgerly Pro com 1 toque no Android (via beforeinstallprompt) ou exibir o passo a passo no Safari do iOS. O aviso fica oculto automaticamente no PWA já instalado, no APK Android e quando fechado pelo usuário.'
+      ]
+    },
     {
       version: '1.4.68',
       date: '2026-11-30',
