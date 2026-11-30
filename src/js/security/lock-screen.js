@@ -926,7 +926,7 @@ async function executeSafeAppExit() {
   renderExitSteps(steps);
 
   if (titleEl) titleEl.textContent = 'Sessão encerrada';
-  if (subEl) subEl.textContent = 'Tudo salvo e protegido. Você já pode fechar o aplicativo ou tocar abaixo para entrar novamente.';
+  if (subEl) subEl.textContent = 'Tudo salvo e protegido. Toque em Voltar do Android para fechar o aplicativo ou use o botão abaixo para entrar novamente.';
   if (actionsWrap) actionsWrap.classList.remove('hidden');
 }
 

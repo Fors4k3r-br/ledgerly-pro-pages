@@ -117,11 +117,38 @@ export function rewindSameDocumentHistory() {
   return false;
 }
 
+// Normaliza entradas "órfãs" de sessões anteriores do app. Depois de qualquer recarga
+// (atualização do service worker, "Entrar novamente", restauração do Android), as entradas
+// empilhadas pela sessão anterior continuam no histórico, atrás da raiz atual. O Voltar
+// então volta para uma delas, o Android recarrega o app (tela de bloqueio) e ele nunca
+// fecha. Aqui voltamos até a primeira entrada real, para que o próximo Voltar feche o PWA.
+let rewindingStaleHistory = false;
+function rewindStaleHistoryIfNeeded() {
+  try {
+    const st = history.state;
+    if (st && st.ledgerly && st.sid !== NAV_SESSION_ID && typeof st.depth === 'number' && st.depth > 0) {
+      rewindingStaleHistory = true;
+      history.go(-Math.floor(st.depth));
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+// Página restaurada do cache de navegação (bfcache) depois de "Sair": o JS antigo ainda está
+// com bancos fechados. Recarrega para voltar a um estado limpo (tela de bloqueio).
+window.addEventListener('pageshow', event => {
+  if (event.persisted && isAppExited) {
+    try { location.reload(); } catch (_) {}
+  }
+});
+
 export function initNavigationHistory() {
   tabHistory.length = 0;
   tabHistory.push('carteira');
   currentTabId = 'carteira';
   browserHistoryDepth = 0;
+  if (rewindStaleHistoryIfNeeded()) return;
   try {
     // Não chama pushState no carregamento (sem gesto do usuário) para não acionar
     // a proteção anti-hijack do Chrome; a base é armada no primeiro toque real.

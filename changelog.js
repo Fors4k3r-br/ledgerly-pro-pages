@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.57',
-  build: 81,
+  version: '1.4.58',
+  build: 82,
   entries: [
+    {
+      version: '1.4.58',
+      date: '2026-11-30',
+      notes: [
+        'Correção do app que não fechava de forma intermitente ao usar \"Sair\" ou o botão Voltar (navigation.js + lock-screen.js): após uma recarga, entradas antigas do histórico ficavam atrás da raiz e o Voltar reabria o app na tela de bloqueio. Agora o app limpa essas entradas ao iniciar, de modo que o próximo Voltar fecha o aplicativo.'
+      ]
+    },
     {
       version: '1.4.57',
       date: '2026-11-29',
