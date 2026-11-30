@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.62',
-  build: 86,
+  version: '1.4.63',
+  build: 87,
   entries: [
+    {
+      version: '1.4.63',
+      date: '2026-11-30',
+      notes: [
+        'Preenchimento automático das tabelas ativos e cotacoes_atuais (database.js, notes-manager.js, brapi.js e positions.js): o campo ativos.nome agora é gravado automaticamente com o nome da empresa vindo da nota de corretagem (sem repetir o ticker no final) junto com ativos.atualizado_em, e toda atualização de cotação (brapi.dev ou manual) grava cotacoes_atuais.atualizado_em. Bancos já existentes são preenchidos de forma automática e idempotente ao abrir o app.',
+        'Correção pontual em lançamento manual com número de nota informado (notes-manager.js): ajustada a verificação de duplicidade de nota para usar getNoteInSQLite().'
+      ]
+    },
     {
       version: '1.4.62',
       date: '2026-11-30',
