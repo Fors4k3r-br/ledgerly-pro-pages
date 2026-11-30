@@ -37,7 +37,10 @@ import {
   viewSavedNote
 } from '../notes/notes-manager.js';
 import {
+  onBrapiControlModeChange,
+  onBrapiQuotaInput,
   saveBrapiConfig,
+  saveBrapiQuotaConfig,
   syncAllQuotesFromBrapi,
   testAndSyncBrapiConnection,
   toggleBrapiAutoSync,
@@ -272,6 +275,7 @@ const CHANGE_ACTIONS = {
   provAutoTax: () => provAutoTax(),
   onProvCorretoraChange: () => onProvCorretoraChange(),
   toggleBrapiAutoSync: el => toggleBrapiAutoSync(Boolean(el.checked)),
+  onBrapiControlModeChange: el => onBrapiControlModeChange(el.value),
   setTheme: el => setTheme(el.dataset.arg),
   setConflictMode: el => setConflictMode(el.dataset.arg),
   handleAutoLockTimeoutChange: el => handleAutoLockTimeoutChange(el.value),
@@ -302,7 +306,8 @@ const INPUT_ACTIONS = {
   autoCalcManualTotal: () => autoCalcManualTotal(),
   provAutoTax: () => provAutoTax(),
   markManual: el => { el.dataset.manual = '1'; },
-  setAuditManualQty: el => setAuditManualQty(el.dataset.ticker, el.value, false)
+  setAuditManualQty: el => setAuditManualQty(el.dataset.ticker, el.value, false),
+  onBrapiQuotaInput: () => onBrapiQuotaInput()
 };
 
 const SUBMIT_ACTIONS = {
@@ -310,7 +315,8 @@ const SUBMIT_ACTIONS = {
   saveManualOperation: (_el, event) => saveManualOperation(event),
   saveProvento: (_el, event) => saveProvento(event),
   handlePinManagementSubmit: (_el, event) => handlePinManagementSubmit(event),
-  saveBrapiConfig: (_el, event) => saveBrapiConfig(event)
+  saveBrapiConfig: (_el, event) => saveBrapiConfig(event),
+  saveBrapiQuotaConfig: (_el, event) => saveBrapiQuotaConfig(event)
 };
 
 document.addEventListener('click', event => {
