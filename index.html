@@ -1410,15 +1410,15 @@
 
       <!-- Card 1: Resumo da Central de Segurança -->
       <div class="glass-card rounded-3xl p-5 space-y-3.5">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <h1 class="text-lg font-extrabold text-white flex items-center gap-2">
               <i data-lucide="shield-check" class="w-5 h-5 text-emerald-400 shrink-0"></i>
               <span>Central de Segurança</span>
             </h1>
-            <p class="text-xs text-slate-400 mt-0.5">Acesso, criptografia no aparelho e auto-bloqueio.</p>
+            <span id="securityLevelBadge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 whitespace-nowrap shrink-0">Sem bloqueio</span>
           </div>
-          <span id="securityLevelBadge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 whitespace-nowrap shrink-0">Sem bloqueio</span>
+          <p class="text-xs text-slate-400 leading-relaxed">Acesso, criptografia no aparelho e auto-bloqueio.</p>
         </div>
 
         <dl class="rounded-2xl bg-slate-950/80 border border-slate-800/80 px-3.5 divide-y divide-slate-800/70 text-xs">
@@ -1549,20 +1549,20 @@
 
       <!-- Card 3: Criptografia em Repouso no Aparelho (IndexedDB AES-256-GCM) -->
       <div class="glass-card rounded-3xl p-5 space-y-3.5">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-base font-bold text-white flex items-center gap-2">
               <i data-lucide="key-round" class="w-5 h-5 text-emerald-400 shrink-0"></i>
               <span>Criptografia no Aparelho</span>
             </h2>
-            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
-              Cifra <code>central.db</code> e <code>daily.db</code> no IndexedDB com <strong>AES-256-GCM</strong> antes de gravar no aparelho, protegidos por chave derivada do seu PIN.
-            </p>
-            <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">
-              Um PIN de 4 dígitos protege contra leitura casual; para maior resistência offline caso o armazenamento do navegador seja copiado, recomendamos um PIN de 6 ou mais dígitos.
-            </p>
+            <span id="localVaultStatusPill" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">Em claro</span>
           </div>
-          <span id="localVaultStatusPill" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">Em claro</span>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Cifra <code>central.db</code> e <code>daily.db</code> no IndexedDB com <strong>AES-256-GCM</strong> antes de gravar no aparelho, protegidos por chave derivada do seu PIN.
+          </p>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            Um PIN de 4 dígitos protege contra leitura casual; para maior resistência offline caso o armazenamento do navegador seja copiado, recomendamos um PIN de 6 ou mais dígitos.
+          </p>
         </div>
 
         <div class="pt-1">
@@ -1809,7 +1809,7 @@
                   <strong id="brapiSummaryAssets" class="font-mono text-white">0 ativos</strong>
                 </div>
                 <div>
-                  <span class="block text-[10px] text-slate-400">Req. por ativo / dia</span>
+                  <span class="block text-[10px] text-slate-400">Atualizações / dia</span>
                   <strong id="brapiSummaryPerAsset" class="font-mono text-emerald-400">—</strong>
                 </div>
                 <div>

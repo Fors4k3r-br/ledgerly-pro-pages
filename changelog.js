@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.61',
-  build: 85,
+  version: '1.4.62',
+  build: 86,
   entries: [
+    {
+      version: '1.4.62',
+      date: '2026-11-30',
+      notes: [
+        'Ajustes visuais pontuais (index.html + brapi.js): no resumo do controle da brapi.dev, o indicador foi ajustado para "Atualizações / dia" com valor enxuto (ex.: "83x"); na Central de Segurança, os cartões de Resumo e "Criptografia no Aparelho" agora exibem o texto descritivo em largura total abaixo do título e do selo, eliminando o desalinhamento em telas estreitas.'
+      ]
+    },
     {
       version: '1.4.61',
       date: '2026-11-30',
