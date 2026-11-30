@@ -85,7 +85,7 @@ import {
   setAuditSubView,
   toggleAuditChecked
 } from '../portfolio/audit-view.js';
-import { checkForUpdate, showUpdateDialog } from '../pwa/updates-and-sw.js';
+import { checkForUpdate, dismissInstallBanner, showUpdateDialog, triggerPwaInstall } from '../pwa/updates-and-sw.js';
 import {
   copyIrpfAllDiscriminacoes,
   copyIrpfDiscriminacao,
@@ -249,6 +249,8 @@ const CLICK_ACTIONS = {
   // PWA / atualizações
   checkForUpdate: () => checkForUpdate(),
   showUpdateDialog: () => showUpdateDialog(),
+  triggerPwaInstall: () => triggerPwaInstall(),
+  dismissInstallBanner: () => dismissInstallBanner(),
 
   // Calculadora
   openCalculator: el => openCalculator(el.dataset.target, el.dataset.label),
