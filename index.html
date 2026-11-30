@@ -1729,6 +1729,114 @@
           </div>
         </form>
 
+        <!-- Controle de Limites e Frequência de Requisições (habilitado após salvar o Token) -->
+        <form id="brapiQuotaForm" data-submit="saveBrapiQuotaConfig" class="space-y-3 bg-slate-900/70 p-4 rounded-2xl border border-slate-800 transition">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-bold text-white uppercase tracking-wider">Controle de Requisições</h3>
+            <span id="brapiQuotaStatusPill" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">
+              Bloqueado
+            </span>
+          </div>
+
+          <p id="brapiQuotaLockedHint" class="text-[11px] text-slate-400 leading-relaxed">
+            Salve um token acima para habilitar o controle de limite mensal, limite diário e intervalo de atualização.
+          </p>
+
+          <div id="brapiExhaustedAlert" role="alert" class="hidden rounded-xl border border-rose-500/30 bg-rose-500/15 p-3 text-xs text-rose-300 space-y-1">
+            <strong class="block text-rose-300">Limite mensal da API brapi.dev atingido</strong>
+            <p id="brapiExhaustedAlertText" class="text-[11px] text-rose-300 leading-relaxed"></p>
+          </div>
+
+          <div id="brapiQuotaFields" class="space-y-3 opacity-60">
+            <div>
+              <span class="block text-xs font-semibold text-slate-300 mb-1.5">Tipo de Controle</span>
+              <div class="grid grid-cols-2 gap-2">
+                <label id="brapiModeAutoCard" class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-emerald-500 bg-emerald-500/15 text-emerald-300 text-xs font-bold cursor-pointer transition">
+                  <input type="radio" name="brapiControlMode" id="brapiModeAuto" value="auto" data-change="onBrapiControlModeChange" checked disabled class="accent-emerald-500" />
+                  <span>Automático</span>
+                </label>
+                <label id="brapiModeManualCard" class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-950 text-slate-300 text-xs font-semibold cursor-pointer transition">
+                  <input type="radio" name="brapiControlMode" id="brapiModeManual" value="manual" data-change="onBrapiControlModeChange" disabled class="accent-emerald-500" />
+                  <span>Manual</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="brapiMonthlyLimitInput" class="block text-xs font-semibold text-slate-300 mb-1">
+                  Limite Mensal (req.)
+                </label>
+                <input
+                  type="number"
+                  id="brapiMonthlyLimitInput"
+                  min="1"
+                  step="1"
+                  inputmode="numeric"
+                  placeholder="15000"
+                  data-input="onBrapiQuotaInput"
+                  disabled
+                  class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white outline-none disabled:opacity-50"
+                />
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <label for="brapiDailyLimitInput" class="block text-xs font-semibold text-slate-300">
+                    Limite Diário (req.)
+                  </label>
+                  <span id="brapiDailyLimitTag" class="text-[10px] font-mono text-emerald-400">Mensal ÷ 30</span>
+                </div>
+                <input
+                  type="number"
+                  id="brapiDailyLimitInput"
+                  min="1"
+                  step="1"
+                  inputmode="numeric"
+                  placeholder="500"
+                  data-input="onBrapiQuotaInput"
+                  disabled
+                  readonly
+                  class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white outline-none disabled:opacity-50"
+                />
+              </div>
+            </div>
+
+            <div id="brapiQuotaSummaryBox" class="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2.5">
+              <div class="grid grid-cols-2 gap-2.5 text-xs">
+                <div>
+                  <span class="block text-[10px] text-slate-400">Ativos em custódia</span>
+                  <strong id="brapiSummaryAssets" class="font-mono text-white">0 ativos</strong>
+                </div>
+                <div>
+                  <span class="block text-[10px] text-slate-400">Req. por ativo / dia</span>
+                  <strong id="brapiSummaryPerAsset" class="font-mono text-emerald-400">—</strong>
+                </div>
+                <div>
+                  <span class="block text-[10px] text-slate-400">Intervalo no pregão</span>
+                  <strong id="brapiSummaryInterval" class="font-mono text-indigo-300">—</strong>
+                </div>
+                <div>
+                  <span class="block text-[10px] text-slate-400">Consumo (Hoje / Mês)</span>
+                  <strong id="brapiSummaryUsage" class="font-mono text-slate-200">0 / 0 · 0 / 0</strong>
+                </div>
+              </div>
+              <p id="brapiQuotaRuleHint" class="text-[11px] text-slate-400 leading-relaxed pt-2 border-t border-slate-800/80">
+                Intervalo calculado no horário de pregão da B3 (10h–18h, seg–sex). Com pregão fechado, permite 1 consulta se houver limite diário disponível para obter o preço de fechamento.
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              id="btnSaveBrapiQuota"
+              disabled
+              class="w-full px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs transition disabled:opacity-50"
+            >
+              Salvar Controle de Limites
+            </button>
+          </div>
+        </form>
+
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button
             type="button"

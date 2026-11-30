@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.60',
-  build: 84,
+  version: '1.4.61',
+  build: 85,
   entries: [
+    {
+      version: '1.4.61',
+      date: '2026-11-30',
+      notes: [
+        'Controle de consumo da API brapi.dev (brapi.js + index.html): ao salvar o token, habilita Limite Mensal, Limite Diário e Tipo de Controle (Automático com Limite Diário = Limite Mensal ÷ 30 em modo somente leitura, ou Manual). Calcula automaticamente as requisições por ativo/dia e o intervalo mínimo no horário de pregão da B3 (10h–18h, seg–sex), liberando 1 consulta com o pregão fechado para obter o preço de fechamento quando houver cota diária disponível.',
+        'Proteção e transparência de limite da brapi.dev: contabiliza requisições diárias e mensais, pergunta ao usuário antes de forçar uma atualização manual acima do limite configurado e trata o retorno da API quando o limite mensal chega ao fim (pausando atualizações automáticas e informando claramente o usuário).'
+      ]
+    },
     {
       version: '1.4.60',
       date: '2026-11-30',
