@@ -1,5 +1,6 @@
 // Navegação entre abas/menu, temas em runtime, formatação, diálogos, modais e notificações toast.
 
+import { isNativeApp, nativeSetSystemBarStyle } from '../native/native-bridge.js';
 import { isAppExited, isPrivacyMode, setIsPrivacyMode } from '../core/state.js';
 import { refreshAllViews, verifyAppPin } from '../core/events.js';
 
@@ -10,6 +11,7 @@ export function applyTheme(t) {
   t = THEMES[t] ? t : 'default';
   document.documentElement.setAttribute('data-theme', t);
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', THEMES[t].meta);
+  nativeSetSystemBarStyle(t);
 }
 export function setTheme(t) { try { localStorage.setItem('ledgerly_theme', t); } catch (_) {} applyTheme(t); refreshAllViews(); }
 export function themeRgb(n, a) {
@@ -87,7 +89,7 @@ export function syncBrowserHistoryDepth(state) {
 }
 
 export function armBackHistory() {
-  if (handlingPopstate || isAppExited || browserHistoryDepth > 0) return;
+  if (isNativeApp() || handlingPopstate || isAppExited || browserHistoryDepth > 0) return;
   try {
     browserHistoryDepth = 1;
     history.pushState({ ledgerly: 'base', sid: NAV_SESSION_ID, depth: 1, tab: currentTabId }, '', `#${currentTabId}`);
@@ -95,7 +97,7 @@ export function armBackHistory() {
 }
 
 export function pushOverlayHistoryStep(tag = 'overlay', tabId = currentTabId) {
-  if (handlingPopstate || isAppExited) return;
+  if (isNativeApp() || handlingPopstate || isAppExited) return;
   try {
     browserHistoryDepth += 1;
     history.pushState({ ledgerly: 'step', sid: NAV_SESSION_ID, depth: browserHistoryDepth, tag, tab: tabId }, '', `#${tabId}`);
@@ -105,6 +107,7 @@ export function pushOverlayHistoryStep(tag = 'overlay', tabId = currentTabId) {
 // Recua apenas as entradas da sessão atual (mesmo documento) até depth 0,
 // sem jamais ultrapassar o início do documento (o que causaria recarga do app).
 export function rewindSameDocumentHistory() {
+  if (isNativeApp()) return false;
   try {
     const st = history.state;
     if (st && st.sid === NAV_SESSION_ID && typeof st.depth === 'number' && st.depth > 0) {
@@ -123,6 +126,15 @@ export function rewindSameDocumentHistory() {
 // então volta para uma delas, o Android recarrega o app (tela de bloqueio) e ele nunca
 // fecha. Aqui voltamos até a primeira entrada real, para que o próximo Voltar feche o PWA.
 let rewindingStaleHistory = false;
+export function consumeStaleHistoryRewind() {
+  if (!rewindingStaleHistory) return false;
+  rewindingStaleHistory = false;
+  try {
+    history.replaceState({ ledgerly: 'root', sid: NAV_SESSION_ID, depth: 0, tab: currentTabId }, '', `#${currentTabId}`);
+  } catch (_) {}
+  return true;
+}
+
 function rewindStaleHistoryIfNeeded() {
   try {
     const st = history.state;
@@ -148,6 +160,7 @@ export function initNavigationHistory() {
   tabHistory.push('carteira');
   currentTabId = 'carteira';
   browserHistoryDepth = 0;
+  if (isNativeApp()) return;
   if (rewindStaleHistoryIfNeeded()) return;
   try {
     // Não chama pushState no carregamento (sem gesto do usuário) para não acionar
@@ -156,14 +169,16 @@ export function initNavigationHistory() {
   } catch (_) {}
 }
 
-// No primeiro toque/tecla real enquanto na profundidade 0, arma a entrada base para que
-// o último clique no botão Voltar dispare popstate e abra o fluxo de confirmação de saída.
-document.addEventListener('pointerdown', event => {
-  if (isAppExited) return;
-  const target = event.target instanceof Element ? event.target : null;
-  if (target && target.closest('#exitAppOverlay')) return;
-  armBackHistory();
-}, true);
+// No primeiro toque/tecla real enquanto na profundidade 0 (somente PWA), arma a entrada base para
+// que o último clique no botão Voltar dispare popstate e abra o fluxo de confirmação de saída.
+if (!isNativeApp()) {
+  document.addEventListener('pointerdown', event => {
+    if (isAppExited) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target && target.closest('#exitAppOverlay')) return;
+    armBackHistory();
+  }, true);
+}
 
 function recordMainTab(tabId) {
   if (!MAIN_TABS.has(tabId)) return;

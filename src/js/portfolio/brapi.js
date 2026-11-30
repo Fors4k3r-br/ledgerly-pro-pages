@@ -11,15 +11,30 @@ import { ledgerlyModal, showToast } from '../ui/navigation.js';
 // =========================================================================
 const DEFAULT_MONTHLY_LIMIT = 15000;
 const DAYS_IN_MONTH_DIVISOR = 30;
+const MIN_INTERVAL_MINUTES = 30; // a brapi.dev renova cotações a cada 30 min
 const B3_OPEN_HOUR = 10;
 const B3_CLOSE_HOUR = 18;
+const B3_CLOSE_READY_HOUR = 18;
+const B3_CLOSE_READY_MINUTE = 35; // 18h00 + 30 min de atraso da brapi.dev + 5 min de margem
+const B3_CLOSE_READY_MIN_OF_DAY = B3_CLOSE_READY_HOUR * 60 + B3_CLOSE_READY_MINUTE;
 const B3_TRADING_MINUTES = (B3_CLOSE_HOUR - B3_OPEN_HOUR) * 60; // 480 min (10h às 18h)
 const B3_WEEKDAYS = new Set(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
 const FALLBACK_COOLDOWN_MS = 30000; // trava mínima (30 s) quando não há token/intervalo calculado
+const REQUEST_PACING_MS = 350; // pausa curta entre ativos para evitar 429 por velocidade
+const MAX_RETRIES_PER_TICKER = 2; // até 2 repetições extras para erros transitórios (429/500/503)
+const MAX_AUTO_RETRY_WAIT_MS = 15000; // teto de espera automática (15 s) para não travar a interface
+const RATE_LIMIT_FALLBACK_BASE_MS = 2000; // espera padrão para 429 sem header Retry-After (2 s → 4 s)
+const SERVER_ERROR_RETRY_DELAY_MS = 1500; // espera para HTTP 500 (1,5 s → 3 s)
+const UNAVAILABLE_BACKOFF_BASE_MS = 1000; // backoff crescente para HTTP 503 (1 s → 2,5 s)
+
+function pauseMs(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
 
 let isBrapiSyncing = false;
 let allowNextTokenTest = false;
 let brapiCooldownTimer = null;
+let preferQueryTokenFallback = false;
 
 function getB3TimeParts(date = new Date()) {
   try {
@@ -34,17 +49,25 @@ function getB3TimeParts(date = new Date()) {
       hour12: false
     });
     const parts = Object.fromEntries(fmt.formatToParts(date).map(p => [p.type, p.value]));
+    const year = Number(parts.year) || date.getUTCFullYear();
+    const month = Number(parts.month) || (date.getUTCMonth() + 1);
+    const day = Number(parts.day) || date.getUTCDate();
     const hour = (Number(parts.hour) || 0) % 24;
     const minute = Number(parts.minute) || 0;
     const dayKey = `${parts.year}-${parts.month}-${parts.day}`;
     const monthKey = `${parts.year}-${parts.month}`;
-    return { dayKey, monthKey, weekday: parts.weekday, hour, minute };
+    return { year, month, day, dayKey, monthKey, weekday: parts.weekday, hour, minute };
   } catch (_) {
     const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
+    const mNum = date.getMonth() + 1;
+    const dNum = date.getDate();
+    const m = String(mNum).padStart(2, '0');
+    const d = String(dNum).padStart(2, '0');
     const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     return {
+      year: y,
+      month: mNum,
+      day: dNum,
       dayKey: `${y}-${m}-${d}`,
       monthKey: `${y}-${m}`,
       weekday: names[date.getDay()],
@@ -52,6 +75,45 @@ function getB3TimeParts(date = new Date()) {
       minute: date.getMinutes()
     };
   }
+}
+
+// Retorna o YYYY-MM-DD (horário de Brasília) do último pregão cujo fechamento definitivo
+// já foi consolidado pela brapi.dev (a partir das 18h35 de cada dia útil).
+function getLastCompletedB3CloseDayKey(nowParts) {
+  const minOfDay = nowParts.hour * 60 + nowParts.minute;
+  let deltaDays = 0;
+  if (nowParts.weekday === 'Sat') {
+    deltaDays = 1;
+  } else if (nowParts.weekday === 'Sun') {
+    deltaDays = 2;
+  } else if (minOfDay < B3_CLOSE_READY_MIN_OF_DAY) {
+    deltaDays = nowParts.weekday === 'Mon' ? 3 : 1;
+  }
+  const ref = new Date(Date.UTC(nowParts.year, nowParts.month - 1, nowParts.day));
+  ref.setUTCDate(ref.getUTCDate() - deltaDays);
+  const y = ref.getUTCFullYear();
+  const m = String(ref.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(ref.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function hasCapturedLatestB3Close(lastSyncMs, nowParts) {
+  if (!Number.isFinite(lastSyncMs)) return false;
+  const closeDayKey = getLastCompletedB3CloseDayKey(nowParts);
+  const lastParts = getB3TimeParts(new Date(lastSyncMs));
+  if (lastParts.dayKey > closeDayKey) return true;
+  if (lastParts.dayKey < closeDayKey) return false;
+  return (lastParts.hour * 60 + lastParts.minute) >= B3_CLOSE_READY_MIN_OF_DAY;
+}
+
+function getLatestRecordedSyncMs(explicitIso = null) {
+  if (explicitIso !== null) {
+    return explicitIso ? Date.parse(explicitIso) : NaN;
+  }
+  const syncMs = Date.parse(getSetting('brapi_last_sync_iso') || '');
+  const attemptMs = Date.parse(getSetting('brapi_last_attempt_iso') || '');
+  if (Number.isFinite(syncMs) && Number.isFinite(attemptMs)) return Math.max(syncMs, attemptMs);
+  return Number.isFinite(syncMs) ? syncMs : attemptMs;
 }
 
 export function isB3TradingHours(date = new Date()) {
@@ -111,7 +173,7 @@ export function computeBrapiQuotaPlan(overrides = {}) {
   if (assetCount > 0 && reqPerAssetDay > 0) {
     intervalMinutes = reqPerAssetDay === 1
       ? B3_TRADING_MINUTES
-      : Math.max(1, Math.ceil(B3_TRADING_MINUTES / reqPerAssetDay));
+      : Math.max(MIN_INTERVAL_MINUTES, Math.ceil(B3_TRADING_MINUTES / reqPerAssetDay));
   }
 
   const nowParts = getB3TimeParts(overrides.now instanceof Date ? overrides.now : new Date());
@@ -148,7 +210,8 @@ export function computeBrapiQuotaPlan(overrides = {}) {
 }
 
 // Avalia se uma atualização automática ao abrir o app pode ser executada agora,
-// respeitando limite mensal, limite diário, intervalo no pregão da B3 e a exceção de fechamento.
+// respeitando limite mensal, limite diário, intervalo mínimo de 30 min no pregão da B3
+// e consulta única de fechamento somente após a consolidação da brapi.dev (18h35).
 export function evaluateAutoSyncEligibility(plan, tickersCount, now = new Date(), lastSyncIso = null) {
   if (!plan.hasToken) return { allowed: false, reason: 'no_token' };
   if (plan.apiMonthlyExhausted) return { allowed: false, reason: 'api_monthly_exhausted' };
@@ -162,12 +225,11 @@ export function evaluateAutoSyncEligibility(plan, tickersCount, now = new Date()
 
   const nowParts = getB3TimeParts(now);
   const inTradingHours = B3_WEEKDAYS.has(nowParts.weekday) && nowParts.hour >= B3_OPEN_HOUR && nowParts.hour < B3_CLOSE_HOUR;
-  const syncIso = lastSyncIso !== null ? lastSyncIso : (getSetting('brapi_last_sync_iso') || '');
-  const lastSyncMs = syncIso ? Date.parse(syncIso) : NaN;
+  const lastCheckMs = getLatestRecordedSyncMs(lastSyncIso);
 
   if (inTradingHours) {
-    if (Number.isFinite(lastSyncMs) && plan.intervalMinutes > 0) {
-      const elapsedMin = (now.getTime() - lastSyncMs) / 60000;
+    if (Number.isFinite(lastCheckMs) && plan.intervalMinutes > 0) {
+      const elapsedMin = (now.getTime() - lastCheckMs) / 60000;
       if (elapsedMin >= 0 && elapsedMin < plan.intervalMinutes) {
         return {
           allowed: false,
@@ -179,26 +241,14 @@ export function evaluateAutoSyncEligibility(plan, tickersCount, now = new Date()
     return { allowed: true, reason: 'trading_hours' };
   }
 
-  // Pregão fechado (antes das 10h, após 18h ou fim de semana):
-  // Se o limite diário ainda não foi utilizado hoje, libera 1 consulta para buscar o preço de fechamento.
-  if (plan.dailyUsed === 0) {
-    return { allowed: true, reason: 'after_hours_closing' };
+  // Pregão fechado (antes das 10h, entre 18h–18h35, após 18h35 ou fim de semana):
+  // Só libera 1 consulta de fechamento se o fechamento consolidado do último pregão (18h35)
+  // ainda não tiver sido salvo — evitando gastar cota em fins de semana, segunda < 10h ou às 18h05.
+  if (hasCapturedLatestB3Close(lastCheckMs, nowParts)) {
+    return { allowed: false, reason: 'market_closed' };
   }
 
-  // Se já houve consulta durante o pregão mas ainda há cota diária disponível após as 18h,
-  // permite uma última atualização de fechamento se ainda não foi feita depois das 18h de hoje.
-  if (B3_WEEKDAYS.has(nowParts.weekday) && nowParts.hour >= B3_CLOSE_HOUR) {
-    let alreadyFetchedClose = false;
-    if (Number.isFinite(lastSyncMs)) {
-      const lastParts = getB3TimeParts(new Date(lastSyncMs));
-      alreadyFetchedClose = lastParts.dayKey === nowParts.dayKey && lastParts.hour >= B3_CLOSE_HOUR;
-    }
-    if (!alreadyFetchedClose) {
-      return { allowed: true, reason: 'after_hours_closing' };
-    }
-  }
-
-  return { allowed: false, reason: 'market_closed' };
+  return { allowed: true, reason: 'after_hours_closing' };
 }
 
 export function formatBrapiCooldown(remainingMs, detailed = true) {
@@ -220,8 +270,7 @@ export function formatBrapiCooldown(remainingMs, detailed = true) {
 export function getBrapiSyncCooldownStatus(plan, now = new Date(), lastSyncIso = null) {
   const usesPlanInterval = Boolean(plan && plan.hasToken && plan.intervalMinutes > 0);
   const cooldownMs = usesPlanInterval ? plan.intervalMinutes * 60000 : FALLBACK_COOLDOWN_MS;
-  const syncIso = lastSyncIso !== null ? lastSyncIso : (getSetting('brapi_last_sync_iso') || '');
-  const lastSyncMs = syncIso ? Date.parse(syncIso) : NaN;
+  const lastSyncMs = getLatestRecordedSyncMs(lastSyncIso);
 
   if (!Number.isFinite(lastSyncMs)) {
     return { locked: false, remainingMs: 0, cooldownMs, usesPlanInterval };
@@ -287,29 +336,184 @@ function normalizeErrorText(text) {
     .toLowerCase();
 }
 
-export function classifyBrapiApiError(status, payload) {
+export function parseRetryAfterSeconds(headerValue, payload = null, nowMs = Date.now()) {
+  const candidates = [
+    headerValue,
+    payload && payload.retryAfter,
+    payload && payload.retry_after
+  ];
+  for (const raw of candidates) {
+    if (raw === null || raw === undefined) continue;
+    const str = String(raw).trim();
+    if (!str) continue;
+    if (/^\d+(?:\.\d+)?$/.test(str)) {
+      const secs = Math.ceil(Number(str));
+      if (Number.isFinite(secs) && secs > 0) return secs;
+      continue;
+    }
+    const targetMs = Date.parse(str);
+    if (Number.isFinite(targetMs)) {
+      const secs = Math.ceil((targetMs - nowMs) / 1000);
+      if (secs > 0) return secs;
+    }
+  }
+  return null;
+}
+
+export function classifyBrapiApiError(status, payload, retryAfterHeader = null) {
+  const code = (payload && payload.code !== undefined && payload.code !== null)
+    ? String(payload.code).trim()
+    : '';
   const rawMsg = (payload && (payload.message || payload.errorMessage || (typeof payload.error === 'string' ? payload.error : ''))) || '';
-  const norm = normalizeErrorText(rawMsg);
+  const norm = normalizeErrorText(`${code} ${rawMsg}`);
+  const retryAfterSec = parseRetryAfterSeconds(retryAfterHeader, payload);
 
-  const isPerSecondOrMinute = /(por\s*segundo|per\s*second|por\s*minuto|per\s*minute|too\s*fast|muitas\s*requisicoes\s*por)/.test(norm);
-  const mentionsMonthlyOrQuota = /(limite\s*(mensal|de\s*requisic|atingido|excedido)|monthly\s*(request|quota|limit)|quota\s*(exceeded|limit|reached)|request\s*limit|plan\s*limit|atingiu\s*o\s*limite|excedeu\s*o\s*limite|cota\s*mensal|upgrade|plano)/.test(norm);
+  const mentionsMonthlyQuota = /(limite\s*mensal|cota\s*mensal|monthly[\s_-]*(request|quota|limit)|requests?\s*(per|\/)\s*month|requisic[a-z]*\s*(por|\/)\s*mes|quota[\s_-]*(mensal|exceeded|reached|exhausted)|limite\s*de\s*requisic[a-z]*\s*(mensal|do\s*(seu\s*)?plano)|excedeu\s*(o\s*)?(seu\s*)?limite\s*(mensal|do\s*plano)|atingiu\s*(o\s*)?(seu\s*)?limite\s*(mensal|do\s*plano)|plan[\s_-]*(request[\s_-]*)?limit[\s_-]*(exceeded|reached))/.test(norm);
+  const mentionsAuthError = /(token|unauthorized|nao\s*autorizado|chave\s*(invalida|obrigatoria)|api[\s_-]*key|invalid[\s_-]*key|missing[\s_-]*token|auth[\s_-]*(error|failed|invalid))/.test(norm);
 
-  if (status === 402 || (status === 429 && !isPerSecondOrMinute) || ((status >= 400 || (payload && payload.error === true)) && mentionsMonthlyOrQuota)) {
+  if (status === 402 || ((status >= 400 || (payload && payload.error === true)) && mentionsMonthlyQuota)) {
     return {
       kind: 'monthly_limit',
+      status,
+      code,
+      retryAfterSec,
       message: rawMsg || 'A API brapi.dev informou que o limite mensal de requisições foi atingido.'
     };
   }
-  if (status === 429 && isPerSecondOrMinute) {
+  // HTTP 429 sem indicação explícita de cota mensal é tratado como limite temporário de velocidade/simultaneidade.
+  if (status === 429) {
     return {
       kind: 'rate_limit_temp',
-      message: rawMsg || 'Muitas requisições em sequência. Aguarde alguns instantes e tente novamente.'
+      status,
+      code,
+      retryAfterSec,
+      message: rawMsg || 'Limite temporário de requisições da API (HTTP 429). Aguarde antes de repetir.'
+    };
+  }
+  if (status === 401 || (status === 403 && mentionsAuthError)) {
+    return {
+      kind: 'auth_error',
+      status,
+      code,
+      retryAfterSec: null,
+      message: rawMsg || `Token ausente, inválido ou não autorizado (HTTP ${status}).`
+    };
+  }
+  if (status === 403) {
+    return {
+      kind: 'plan_restricted',
+      status,
+      code,
+      retryAfterSec: null,
+      message: rawMsg || 'Seu plano na brapi.dev não libera este ativo/recurso (HTTP 403).'
+    };
+  }
+  if (status === 400) {
+    return {
+      kind: 'bad_request',
+      status,
+      code,
+      retryAfterSec: null,
+      message: rawMsg || 'Parâmetros inválidos ou regra do plano excedida (HTTP 400).'
+    };
+  }
+  if (status === 404) {
+    return {
+      kind: 'not_found',
+      status,
+      code,
+      retryAfterSec: null,
+      message: rawMsg || 'Ativo ou rota não encontrado na brapi.dev (HTTP 404).'
+    };
+  }
+  if (status === 503) {
+    return {
+      kind: 'service_unavailable',
+      status,
+      code,
+      retryAfterSec,
+      message: rawMsg || 'Serviço ou dado temporariamente indisponível na brapi.dev (HTTP 503).'
+    };
+  }
+  if (status >= 500) {
+    return {
+      kind: 'server_error',
+      status,
+      code,
+      retryAfterSec,
+      message: rawMsg || `Falha interna da brapi.dev ao processar a chamada (HTTP ${status}).`
     };
   }
   return {
     kind: 'other',
+    status,
+    code,
+    retryAfterSec,
     message: rawMsg || `HTTP ${status}`
   };
+}
+
+async function fetchBrapiQuote(ticker, token) {
+  const baseUrl = `https://brapi.dev/api/quote/${encodeURIComponent(ticker)}`;
+  if (!token) {
+    return await fetch(baseUrl);
+  }
+  if (preferQueryTokenFallback) {
+    return await fetch(`${baseUrl}?token=${encodeURIComponent(token)}`);
+  }
+  try {
+    return await fetch(baseUrl, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+  } catch (err) {
+    // Fallback defensivo caso algum ambiente/proxy bloqueie o preflight CORS do header Authorization.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) throw err;
+    console.warn(`brapi.dev: falha no preflight do header Authorization em ${ticker}; tentando fallback por parâmetro.`, err);
+    const resp = await fetch(`${baseUrl}?token=${encodeURIComponent(token)}`);
+    preferQueryTokenFallback = true;
+    return resp;
+  }
+}
+
+function formatErrorCodeSuffix(code) {
+  return code ? ` [${code}]` : '';
+}
+
+function formatTickerListShort(tickers) {
+  if (!tickers.length) return '';
+  return tickers.length > 3
+    ? `${tickers.slice(0, 3).join(', ')} e +${tickers.length - 3}`
+    : tickers.join(', ');
+}
+
+function summarizeFailedTickers(failedTickers) {
+  const groups = {
+    plan_restricted: [],
+    not_found: [],
+    bad_request: [],
+    transient_5xx: [],
+    other: []
+  };
+  const codes = new Set();
+
+  for (const item of failedTickers) {
+    if (item.code) codes.add(item.code);
+    if (item.kind === 'plan_restricted') groups.plan_restricted.push(item.ticker);
+    else if (item.kind === 'not_found') groups.not_found.push(item.ticker);
+    else if (item.kind === 'bad_request') groups.bad_request.push(item.ticker);
+    else if (item.kind === 'server_error' || item.kind === 'service_unavailable') groups.transient_5xx.push(item.ticker);
+    else groups.other.push(item.ticker);
+  }
+
+  const parts = [];
+  if (groups.plan_restricted.length) parts.push(`plano não libera (403): ${formatTickerListShort(groups.plan_restricted)}`);
+  if (groups.not_found.length) parts.push(`não encontrado (404): ${formatTickerListShort(groups.not_found)}`);
+  if (groups.bad_request.length) parts.push(`parâmetro/regra inválido (400): ${formatTickerListShort(groups.bad_request)}`);
+  if (groups.transient_5xx.length) parts.push(`instabilidade na API (500/503): ${formatTickerListShort(groups.transient_5xx)}`);
+  if (groups.other.length) parts.push(`sem cotação: ${formatTickerListShort(groups.other)}`);
+
+  const codeNote = codes.size > 0 ? ` [${Array.from(codes).slice(0, 3).join(', ')}]` : '';
+  return `${parts.join(' · ')}${codeNote}`;
 }
 
 function renderBrapiQuotaUI(overrides = {}) {
@@ -424,7 +628,7 @@ function renderBrapiQuotaUI(overrides = {}) {
       ruleHint.textContent = `O limite diário informado (${formatIntBR(plan.dailyLimit)}) excede o limite mensal (${formatIntBR(plan.monthlyLimit)}); o controle respeitará o teto mensal.`;
       ruleHint.className = 'text-[11px] text-amber-300 leading-relaxed pt-2 border-t border-slate-800/80';
     } else {
-      ruleHint.textContent = 'Intervalo calculado no horário de pregão da B3 (10h–18h, seg–sex). Com pregão fechado, permite 1 consulta se houver limite diário disponível para obter o preço de fechamento.';
+      ruleHint.textContent = 'Intervalo mínimo de 30 min no pregão da B3 (10h–18h, seg–sex), acompanhando a renovação da brapi.dev. Após as 18h35, faz 1 consulta de fechamento se ainda não estiver salva.';
       ruleHint.className = 'text-[11px] text-slate-400 leading-relaxed pt-2 border-t border-slate-800/80';
     }
   }
@@ -502,6 +706,7 @@ export async function saveBrapiConfig(event) {
     updates.push(['brapi_api_exhausted_month', '']);
     updates.push(['brapi_api_exhausted_msg', '']);
     allowNextTokenTest = Boolean(token);
+    preferQueryTokenFallback = false;
   }
 
   await setSettingsBatch(updates);
@@ -708,47 +913,119 @@ export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = 
 
   let updatedCount = 0;
   let requestsConsumed = 0;
-  let monthlyLimitHitMsg = '';
-  let tempRateLimitMsg = '';
+  let monthlyLimitHit = null;
+  let tempRateLimitError = null;
+  let authError = null;
+  const failedTickers = [];
 
   try {
-    for (const ticker of tickersToFetch) {
-      if (isAppExited || !db) return;
-      const url = `https://brapi.dev/api/quote/${encodeURIComponent(ticker)}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
-      const resp = await fetch(url);
-      if (isAppExited || !db) return;
+    let abortBatch = false;
 
-      const data = await resp.json().catch(() => null);
+    for (let i = 0; i < tickersToFetch.length && !abortBatch; i++) {
       if (isAppExited || !db) return;
-
-      if (!resp.ok || (data && data.error === true)) {
-        const classified = classifyBrapiApiError(resp.status, data);
-        if (classified.kind === 'monthly_limit') {
-          monthlyLimitHitMsg = classified.message;
-          break;
-        }
-        if (classified.kind === 'rate_limit_temp') {
-          tempRateLimitMsg = classified.message;
-          break;
-        }
-        throw new Error(`HTTP ${resp.status} ao consultar ${ticker}: ${classified.message}`);
+      if (i > 0) {
+        await pauseMs(REQUEST_PACING_MS);
+        if (isAppExited || !db) return;
       }
 
-      requestsConsumed++;
-      const result = data?.results?.[0];
-      if (result && typeof result.regularMarketPrice === 'number') {
-        const cleanTicker = ticker.toUpperCase().trim();
-        const quoteTs = new Date().toISOString();
-        db.run(
-          `INSERT INTO cotacoes_atuais (ticker, preco_atual, atualizado_em)
-           VALUES (?, ?, ?)
-           ON CONFLICT(ticker) DO UPDATE SET
-             preco_atual = excluded.preco_atual,
-             atualizado_em = excluded.atualizado_em`,
-          [cleanTicker, result.regularMarketPrice, quoteTs]
-        );
-        upsertAssetMetadata(cleanTicker, null, quoteTs);
-        updatedCount++;
+      const ticker = tickersToFetch[i];
+      const cleanTicker = ticker.toUpperCase().trim();
+
+      for (let attempt = 0; attempt <= MAX_RETRIES_PER_TICKER; attempt++) {
+        if (isAppExited || !db) return;
+        const resp = await fetchBrapiQuote(ticker, token);
+        if (isAppExited || !db) return;
+
+        // Toda resposta recebida da brapi.dev entra no contador (mesmo 400/403/404/429/5xx).
+        requestsConsumed++;
+
+        const retryAfterHeader = resp.headers ? resp.headers.get('Retry-After') : null;
+        const data = await resp.json().catch(() => null);
+        if (isAppExited || !db) return;
+
+        if (!resp.ok || (data && data.error === true)) {
+          const classified = classifyBrapiApiError(resp.status, data, retryAfterHeader);
+          const codeTag = formatErrorCodeSuffix(classified.code);
+
+          if (classified.kind === 'monthly_limit') {
+            console.warn(`brapi.dev: limite mensal atingido em ${cleanTicker} (HTTP ${resp.status}${codeTag}):`, classified.message);
+            monthlyLimitHit = classified;
+            abortBatch = true;
+            break;
+          }
+
+          if (classified.kind === 'auth_error') {
+            console.warn(`brapi.dev: erro de autenticação (HTTP ${resp.status}${codeTag}):`, classified.message);
+            authError = classified;
+            abortBatch = true;
+            break;
+          }
+
+          if (classified.kind === 'rate_limit_temp') {
+            const waitMs = classified.retryAfterSec
+              ? classified.retryAfterSec * 1000
+              : RATE_LIMIT_FALLBACK_BASE_MS * Math.pow(2, attempt);
+            console.warn(`brapi.dev: HTTP 429${codeTag} em ${cleanTicker} (tentativa ${attempt + 1}/${MAX_RETRIES_PER_TICKER + 1}, espera ${Math.ceil(waitMs / 1000)} s):`, classified.message);
+            if (attempt < MAX_RETRIES_PER_TICKER && waitMs <= MAX_AUTO_RETRY_WAIT_MS) {
+              if (statusText) statusText.textContent = `Limite temporário (429). Aguardando ${Math.ceil(waitMs / 1000)} s…`;
+              await pauseMs(waitMs);
+              continue;
+            }
+            tempRateLimitError = classified;
+            abortBatch = true;
+            break;
+          }
+
+          if (classified.kind === 'server_error') {
+            console.warn(`brapi.dev: erro interno HTTP ${resp.status}${codeTag} em ${cleanTicker} (tentativa ${attempt + 1}/${MAX_RETRIES_PER_TICKER + 1}):`, classified.message);
+            if (attempt < MAX_RETRIES_PER_TICKER) {
+              const delayMs = SERVER_ERROR_RETRY_DELAY_MS * (attempt + 1);
+              if (statusText) statusText.textContent = `Erro ${resp.status} em ${cleanTicker}. Tentando novamente…`;
+              await pauseMs(delayMs);
+              continue;
+            }
+            failedTickers.push({ ticker: cleanTicker, status: resp.status, kind: classified.kind, code: classified.code, message: classified.message });
+            break;
+          }
+
+          if (classified.kind === 'service_unavailable') {
+            const backoffMs = classified.retryAfterSec
+              ? Math.min(MAX_AUTO_RETRY_WAIT_MS, classified.retryAfterSec * 1000)
+              : Math.round(UNAVAILABLE_BACKOFF_BASE_MS * Math.pow(2.5, attempt));
+            console.warn(`brapi.dev: indisponível HTTP 503${codeTag} em ${cleanTicker} (tentativa ${attempt + 1}/${MAX_RETRIES_PER_TICKER + 1}, backoff ${backoffMs} ms):`, classified.message);
+            if (attempt < MAX_RETRIES_PER_TICKER) {
+              if (statusText) statusText.textContent = `Serviço indisponível (503) em ${cleanTicker}. Aguardando…`;
+              await pauseMs(backoffMs);
+              continue;
+            }
+            failedTickers.push({ ticker: cleanTicker, status: resp.status, kind: classified.kind, code: classified.code, message: classified.message });
+            break;
+          }
+
+          // Erros definitivos por ativo/chamada (400 bad_request, 403 plan_restricted, 404 not_found, other):
+          // não repete com os mesmos parâmetros, registra status/code e segue para o próximo ativo.
+          console.warn(`brapi.dev: HTTP ${resp.status}${codeTag} (${classified.kind}) em ${cleanTicker}:`, classified.message);
+          failedTickers.push({ ticker: cleanTicker, status: resp.status, kind: classified.kind, code: classified.code, message: classified.message });
+          break;
+        }
+
+        const result = data?.results?.[0];
+        if (result && typeof result.regularMarketPrice === 'number') {
+          const quoteTs = new Date().toISOString();
+          db.run(
+            `INSERT INTO cotacoes_atuais (ticker, preco_atual, atualizado_em)
+             VALUES (?, ?, ?)
+             ON CONFLICT(ticker) DO UPDATE SET
+               preco_atual = excluded.preco_atual,
+               atualizado_em = excluded.atualizado_em`,
+            [cleanTicker, result.regularMarketPrice, quoteTs]
+          );
+          upsertAssetMetadata(cleanTicker, null, quoteTs);
+          updatedCount++;
+        } else {
+          failedTickers.push({ ticker: cleanTicker, status: resp.status, kind: 'other', code: '', message: 'Sem preço retornado' });
+        }
+        break;
       }
     }
 
@@ -756,15 +1033,18 @@ export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = 
 
     const nextDailyUsed = plan.dailyUsed + requestsConsumed;
     const nextMonthlyUsed = plan.monthlyUsed + requestsConsumed;
+    const nowIso = new Date().toISOString();
+    const nowStr = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
-    if (monthlyLimitHitMsg) {
+    if (monthlyLimitHit) {
+      const codeTag = formatErrorCodeSuffix(monthlyLimitHit.code);
+      const savedMsg = `${monthlyLimitHit.message}${codeTag}`;
       writeUsageCountersToDb(plan.dayKey, nextDailyUsed, plan.monthKey, nextMonthlyUsed);
       db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_api_exhausted_month', plan.monthKey]);
-      db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_api_exhausted_msg', monthlyLimitHitMsg]);
+      db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_api_exhausted_msg', savedMsg]);
       if (updatedCount > 0) {
-        const nowStr = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
         db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync', nowStr]);
-        db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync_iso', new Date().toISOString()]);
+        db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync_iso', nowIso]);
       }
       await persistSQLiteToIndexedDB({ userEdit: false });
       if (isAppExited || !db) return;
@@ -773,13 +1053,13 @@ export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = 
       refreshAllViews();
 
       if (statusText) {
-        statusText.textContent = 'Limite mensal da API brapi.dev atingido neste mês.';
+        statusText.textContent = `Limite mensal da API brapi.dev atingido neste mês${codeTag}.`;
       }
       if (!silent) {
         const partialNote = updatedCount > 0 ? `\n\nForam atualizadas ${updatedCount} cotação(ões) antes do bloqueio.` : '';
         await ledgerlyModal({
           title: 'Limite mensal da brapi.dev atingido',
-          message: `A API brapi.dev informou que seu limite mensal de requisições chegou ao fim.\n\nRetorno da API: ${monthlyLimitHitMsg}${partialNote}\n\nAs atualizações automáticas ficarão pausadas até a virada do mês (ou até você atualizar o plano/token).`,
+          message: `A API brapi.dev informou que seu limite mensal de requisições chegou ao fim.\n\nRetorno da API: ${savedMsg}${partialNote}\n\nAs atualizações automáticas ficarão pausadas até a virada do mês (ou até você atualizar o plano/token).`,
           buttons: [{ label: 'Entendi', value: 'ok', primary: true }]
         });
       } else {
@@ -788,54 +1068,98 @@ export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = 
       return;
     }
 
-    if (tempRateLimitMsg) {
+    if (authError) {
+      const codeTag = formatErrorCodeSuffix(authError.code);
       if (requestsConsumed > 0) {
         writeUsageCountersToDb(plan.dayKey, nextDailyUsed, plan.monthKey, nextMonthlyUsed);
         await persistSQLiteToIndexedDB({ userEdit: false });
         if (isAppExited || !db) return;
         loadBrapiSettingsToUI();
-        refreshAllViews();
       }
-      if (statusText) statusText.textContent = 'Limite temporário de velocidade da API. Tente novamente em instantes.';
-      if (!silent) showToast(tempRateLimitMsg, 'error');
+      if (statusText) statusText.textContent = `Token ausente ou inválido (HTTP ${authError.status}${codeTag}).`;
+      if (!silent) showToast(`Token da brapi.dev ausente ou inválido (HTTP ${authError.status}${codeTag}). Verifique sua chave nas configurações.`, 'error');
       return;
     }
 
-    const nowStr = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-    writeUsageCountersToDb(plan.dayKey, nextDailyUsed, plan.monthKey, nextMonthlyUsed);
-    // Se a consulta teve sucesso total, limpa qualquer sinalização antiga de cota mensal esgotada.
-    if (plan.apiMonthlyExhausted && requestsConsumed > 0) {
-      db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_api_exhausted_month', '']);
-      db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_api_exhausted_msg', '']);
+    if (tempRateLimitError) {
+      const codeTag = formatErrorCodeSuffix(tempRateLimitError.code);
+      const retryNote = tempRateLimitError.retryAfterSec
+        ? ` Aguarde ${formatBrapiCooldown(tempRateLimitError.retryAfterSec * 1000, true)} (Retry-After).`
+        : ' Aguarde alguns instantes e tente novamente.';
+      if (requestsConsumed > 0) {
+        writeUsageCountersToDb(plan.dayKey, nextDailyUsed, plan.monthKey, nextMonthlyUsed);
+        if (updatedCount > 0) {
+          db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync', nowStr]);
+          db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync_iso', nowIso]);
+        }
+        await persistSQLiteToIndexedDB({ userEdit: false });
+        if (isAppExited || !db) return;
+        loadBrapiSettingsToUI();
+        refreshAllViews();
+      }
+      if (statusText) {
+        statusText.textContent = updatedCount > 0
+          ? `${updatedCount} atualizada(s) antes do limite temporário (429${codeTag}).${retryNote}`
+          : `Limite temporário da API (429${codeTag}).${retryNote}`;
+      }
+      if (!silent) {
+        const extra = updatedCount > 0 ? ` (${updatedCount} cotação(ões) já salvas)` : '';
+        showToast(`Limite temporário da brapi.dev (429${codeTag}).${retryNote}${extra}`, 'error');
+      }
+      return;
     }
-    db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync', nowStr]);
-    db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync_iso', new Date().toISOString()]);
+
+    writeUsageCountersToDb(plan.dayKey, nextDailyUsed, plan.monthKey, nextMonthlyUsed);
+    // Registra a tentativa concluída para respeitar o intervalo mesmo se algum/todos os ativos falharem (400/403/404/5xx).
+    db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_attempt_iso', nowIso]);
+
+    if (updatedCount > 0) {
+      // Se houve cotações atualizadas, limpa qualquer sinalização antiga de cota mensal esgotada.
+      if (plan.apiMonthlyExhausted) {
+        db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_api_exhausted_month', '']);
+        db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_api_exhausted_msg', '']);
+      }
+      db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync', nowStr]);
+      db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync_iso', nowIso]);
+    }
     await persistSQLiteToIndexedDB({ userEdit: false });
     if (isAppExited || !db) return;
 
     loadBrapiSettingsToUI();
     refreshAllViews();
 
-    if (statusText) {
-      statusText.textContent = `Conectado! Último teste: ${nowStr}`;
-    }
-    if (!silent) {
-      showToast(`${updatedCount} cotação(ões) atualizada(s) via brapi.dev!`, 'success');
+    const detailSummary = summarizeFailedTickers(failedTickers);
+
+    if (updatedCount > 0 && failedTickers.length === 0) {
+      if (statusText) statusText.textContent = `Conectado! Última atualização: ${nowStr}`;
+      if (!silent) showToast(`${updatedCount} cotação(ões) atualizada(s) via brapi.dev!`, 'success');
+    } else if (updatedCount > 0 && failedTickers.length > 0) {
+      if (statusText) statusText.textContent = `${updatedCount} atualizada(s) · ${detailSummary}`;
+      if (!silent) showToast(`${updatedCount} cotação(ões) atualizada(s). Falhas — ${detailSummary}.`, 'info');
+    } else if (failedTickers.length > 0) {
+      if (statusText) statusText.textContent = `Nenhum ativo atualizado — ${detailSummary}.`;
+      if (!silent) showToast(`Falha na brapi.dev — ${detailSummary}.`, 'error');
     }
   } catch (err) {
     console.error('Erro na API brapi.dev:', err);
-    if (requestsConsumed > 0 && !isAppExited && db) {
+    if ((requestsConsumed > 0 || updatedCount > 0) && !isAppExited && db) {
       try {
         writeUsageCountersToDb(plan.dayKey, plan.dailyUsed + requestsConsumed, plan.monthKey, plan.monthlyUsed + requestsConsumed);
+        if (updatedCount > 0) {
+          const nowStr = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+          db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync', nowStr]);
+          db.run('INSERT OR REPLACE INTO configuracoes_seguranca (chave, valor) VALUES (?, ?)', ['brapi_last_sync_iso', new Date().toISOString()]);
+        }
         await persistSQLiteToIndexedDB({ userEdit: false });
         loadBrapiSettingsToUI();
+        refreshAllViews();
       } catch (_) {}
     }
     if (statusText) {
-      statusText.textContent = 'Falha ao validar token ou consultar ativo.';
+      statusText.textContent = 'Falha de rede ao consultar a brapi.dev.';
     }
     if (!silent) {
-      showToast('Erro ao buscar na brapi.dev. Verifique se o Token API é necessário ou válido.', 'error');
+      showToast('Erro de conexão ao consultar a brapi.dev. Verifique sua internet.', 'error');
     }
   } finally {
     isBrapiSyncing = false;

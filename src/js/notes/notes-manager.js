@@ -1,5 +1,6 @@
 // Importação de notas de corretagem em PDF, tela de revisão (staging), histórico paginado e inserção manual.
 
+import { downloadOrShareFile } from '../native/native-bridge.js';
 import { extractTextFromPDFBuffer, renderPdfPages } from './pdf-reader.js';
 import { parseSinacorNote } from './note-parser.js';
 import { db, isAppExited, stagedNotesQueue, setStagedNotesQueue } from '../core/state.js';
@@ -738,10 +739,13 @@ export function changeSavedNotesPage(delta) {
 }
 
 function base64ToBytes(b64) { const bin = atob(b64); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
-function downloadPdfBytes(bytes, name) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-  const a = document.createElement('a'); a.href = url; a.download = name || 'nota-de-corretagem.pdf';
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+async function downloadPdfBytes(bytes, name) {
+  try {
+    await downloadOrShareFile(bytes, name || 'nota-de-corretagem.pdf', 'application/pdf', { dialogTitle: 'Salvar nota de corretagem (PDF)' });
+  } catch (err) {
+    console.error('Falha ao baixar/compartilhar PDF:', err);
+    showToast('Não foi possível exportar o PDF da nota.', 'error');
+  }
 }
 async function restoreMissingOpsFromArchivedNote(noteRow, parsedNote) {
   if (isAppExited || !db) return;

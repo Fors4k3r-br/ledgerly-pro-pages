@@ -26,7 +26,7 @@ import {
   unlockVaultWithBioKey,
   unlockVaultWithPin
 } from './local-vault.js';
-import { isNativeApp, nativeBiometricAuthenticate, nativeBiometryAvailable, nativeExitApp } from '../native/native-bridge.js';
+import { isNativeApp, nativeAddAppStateListener, nativeBiometricAuthenticate, nativeBiometryAvailable, nativeExitApp, nativeSetPrivacyScreen } from '../native/native-bridge.js';
 import { ledgerlyModal, openConfirmDialog, rewindSameDocumentHistory, showToast, switchTab, toggleSideMenu } from '../ui/navigation.js';
 
 // =========================================================================
@@ -345,8 +345,15 @@ export async function toggleLockOnHide(checked) {
   showToast(checked ? 'App será bloqueado ao ir para segundo plano.' : 'Bloqueio imediato ao sair desativado.', 'info');
 }
 
+function syncNativePrivacyScreenState() {
+  if (!isNativeApp() || !db) return;
+  const shouldProtect = isBlurOnHideEnabled() && (isAppLockConfigured() || getSetting('security_blur_on_hide') === '1');
+  nativeSetPrivacyScreen(shouldProtect);
+}
+
 export async function toggleBlurOnHide(checked) {
   await setSetting('security_blur_on_hide', checked ? '1' : '0', { suppressSync: true });
+  syncNativePrivacyScreenState();
   updateSecurityUIState();
   showToast(checked ? 'Tela será ocultada ao alternar de aplicativo.' : 'Ocultação de tela em segundo plano desativada.', 'info');
 }
@@ -460,6 +467,7 @@ export function updateSecurityUIState() {
   if (blurHideCb) {
     blurHideCb.checked = blurOnHide;
   }
+  syncNativePrivacyScreenState();
 
   // Resumo da Central de Segurança
   const levelEl = document.getElementById('securityLevelBadge');
@@ -772,11 +780,17 @@ export function initAutoLockWatchers() {
     }
   }, 15000);
 
-  document.addEventListener('visibilitychange', () => {
+  let appCurrentlyHidden = Boolean(document.hidden);
+
+  const handleAppHiddenState = (hidden) => {
+    const nextHidden = Boolean(hidden);
+    if (nextHidden === appCurrentlyHidden) return;
+    appCurrentlyHidden = nextHidden;
+
     if (isAppExited || !db || pendingVaultUnlock) return;
     const configured = isAppLockConfigured();
 
-    if (document.hidden) {
+    if (nextHidden) {
       if (isBlurOnHideEnabled() && (configured || getSetting('security_blur_on_hide') === '1')) {
         setPrivacyCurtainVisible(true);
       }
@@ -806,7 +820,15 @@ export function initAutoLockWatchers() {
     if (mins > 0 && Date.now() - lastActivityTs >= mins * 60000) {
       showLockScreen({ autoPromptBio: true });
     }
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    handleAppHiddenState(document.hidden);
   });
+
+  if (isNativeApp()) {
+    nativeAddAppStateListener(isActive => handleAppHiddenState(!isActive));
+  }
 }
 
 registerPinVerifier(pin => verifyPin(pin, getSetting('security_pin_hash')));

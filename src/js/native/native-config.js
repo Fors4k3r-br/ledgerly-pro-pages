@@ -1,3 +1,4 @@
-// Endereço público do dividendos.json (GitHub Pages). Vazio no PWA, que usa o arquivo do próprio site.
-// No build do APK, o workflow android.yml preenche este valor automaticamente.
+// Endereços públicos no GitHub Pages usados pelo APK Android. Vazios no PWA (que usa arquivos locais do próprio site).
+// No build do APK, o workflow .github/workflows/android.yml preenche estes valores automaticamente.
 export const DIVIDENDOS_REMOTE_URL = '';
+export const CHANGELOG_REMOTE_URL = '';

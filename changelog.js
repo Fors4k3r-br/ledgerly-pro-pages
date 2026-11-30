@@ -3,9 +3,33 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.65',
-  build: 89,
+  version: '1.4.68',
+  build: 92,
   entries: [
+    {
+      version: '1.4.68',
+      date: '2026-11-30',
+      notes: [
+        'Tratamento completo dos códigos HTTP da API brapi.dev (brapi.js): token enviado no header Authorization: Bearer (com fallback defensivo apenas em caso de bloqueio de preflight CORS), leitura do campo code retornado pela API, separação dedicada de HTTP 400 (parâmetro/regra inválido), 401 (token ausente/inválido), 403 (recurso não liberado no plano sem derrubar os demais ativos) e 404 (ativo inexistente).',
+        'Resiliência para 429, 500 e 503 (brapi.js): HTTP 429 respeita o header Retry-After (segundos ou data HTTP, com teto seguro de 15 s) antes de repetir ou avisar o usuário; HTTP 500 repete com atraso registrando o código e HTTP 503 repete com atraso crescente (backoff exponencial), contabilizando todas as requisições realizadas.'
+      ]
+    },
+    {
+      version: '1.4.67',
+      date: '2026-11-30',
+      notes: [
+        'Correção crítica no tratamento de erros HTTP 429 da brapi.dev (brapi.js): respostas 429 genéricas (como "Rate limit exceeded") agora são tratadas como limite temporário de velocidade e nunca mais pausam o app até o mês seguinte — o bloqueio mensal só é ativado em HTTP 402 ou quando a mensagem indicar explicitamente cota mensal/plano esgotado. Também foi adicionada pausa de 350 ms entre requisições sequenciais para evitar estouro de velocidade.',
+        'Refinamentos no controle de cotações brapi.dev (brapi.js + index.html): aplicado piso mínimo de 30 min no intervalo calculado (acompanhando a renovação de dados da brapi.dev); erros individuais por ativo (ex.: HTTP 404) não derrubam mais a sincronização dos demais, entram no contador de consumo e gravam o horário da tentativa para evitar repetição a cada abertura; a consulta automática de fechamento agora respeita a consolidação pós-pregão (18h35), evitando gastar cota à toa às 18h05, em fins de semana ou na segunda antes das 10h quando o fechamento do último pregão já está salvo.'
+      ]
+    },
+    {
+      version: '1.4.66',
+      date: '2026-11-30',
+      notes: [
+        'Melhorias nativas do app Android/Capacitor (sem alterar o PWA): botão Voltar nativo via @capacitor/app (funciona inclusive sem toque prévio na tela), downloads/compartilhamento nativos via @capacitor/filesystem + @capacitor/share para backups (.lgp/.db), notas PDF e relatórios IRPF (PDF/Excel), ciclo de vida nativo (appStateChange) para auto-bloqueio, proteção de tela real (FLAG_SECURE via @capacitor/privacy-screen) vinculada à preferência de ocultar valores no seletor de apps, Edge-to-Edge com SystemBars/safe-area e verificação de nova versão do APK a partir do changelog.js remoto.',
+        'Build Android e segurança na exportação: adicionado workflow completo .github/workflows/android.yml (sincronizando versionName/versionCode com changelog.js e allowBackup=false), liberada a origem https://localhost no worker/workers.js e adicionado VACUUM após a sanitização de configuracoes_seguranca ao exportar o central.db individual (backup-restore.js).'
+      ]
+    },
     {
       version: '1.4.65',
       date: '2026-11-30',

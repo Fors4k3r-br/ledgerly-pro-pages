@@ -1,5 +1,6 @@
 // Inicialização principal da aplicação (DOMContentLoaded) e controle do botão Voltar (popstate).
 
+import { isNativeApp, nativeAddBackButtonListener, nativeSetSystemBarStyle } from '../native/native-bridge.js';
 import { db, isAppExited } from './state.js';
 import { refreshAllViews } from './events.js';
 import { getSetting, initSQLiteDatabase } from './database.js';
@@ -9,12 +10,9 @@ import { captureDailyPortfolioSnapshot } from '../portfolio/positions.js';
 import { maybeShowWhatsNew } from '../pwa/updates-and-sw.js';
 import { checkLockScreenOnStartup, initAutoLockWatchers, requestExitApp, unlockLocalVaultOnStartup } from '../security/lock-screen.js';
 import { syncOnStart } from '../sync/google-drive.js';
-import { closeTopmostModalOnly, handleAppBackNavigation, initNavigationHistory, setHandlingPopstate, syncBrowserHistoryDepth } from '../ui/navigation.js';
+import { closeTopmostModalOnly, consumeStaleHistoryRewind, handleAppBackNavigation, initNavigationHistory, setHandlingPopstate, syncBrowserHistoryDepth } from '../ui/navigation.js';
 
-// Intercepta o botão "Voltar" do celular imediatamente (fora do DOMContentLoaded),
-// sem depender da conclusão de sync, desbloqueio ou cotações.
-window.addEventListener('popstate', (event) => {
-  syncBrowserHistoryDepth(event.state);
+function handleHardwareBackAction() {
   if (isAppExited) return;
 
   setHandlingPopstate(true);
@@ -36,12 +34,31 @@ window.addEventListener('popstate', (event) => {
   } finally {
     setHandlingPopstate(false);
   }
-});
+}
+
+// Intercepta o botão/gesto "Voltar" imediatamente (fora do DOMContentLoaded),
+// sem depender da conclusão de sync, desbloqueio ou cotações.
+if (isNativeApp()) {
+  nativeAddBackButtonListener(() => handleHardwareBackAction());
+} else {
+  window.addEventListener('popstate', (event) => {
+    syncBrowserHistoryDepth(event.state);
+    if (consumeStaleHistoryRewind()) return;
+    handleHardwareBackAction();
+  });
+}
 
 // Inicialização ao carregar a página
 window.addEventListener('DOMContentLoaded', async () => {
   lucide.createIcons();
   setTodayDateOnManualForm();
+
+  if (isNativeApp()) {
+    nativeSetSystemBarStyle(document.documentElement.getAttribute('data-theme') || 'default');
+    // O seletor de pasta (webkitdirectory) não é suportado pelo Android WebView; mantém seleção múltipla de PDFs.
+    const dirBtn = document.getElementById('btnImportPdfDir');
+    if (dirBtn) dirBtn.classList.add('hidden');
+  }
 
   // Inicializa o array controlado de histórico e a guarda do botão Voltar
   initNavigationHistory();

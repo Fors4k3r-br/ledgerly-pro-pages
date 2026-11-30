@@ -2,7 +2,7 @@
 <html lang="pt-BR" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://fors4k3r-br.github.io https://ledgerly-auth-proxy.appsbyfors4k3r.workers.dev https://brapi.dev https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="theme-color" content="#090d16" />
   <script src="./src/js/core/theme-init.js"></script>
@@ -31,6 +31,23 @@
 
   <style>
 
+    /* Área segura compatível com Capacitor 8 (SystemBars --safe-area-inset-*) e PWA/iOS (env()). */
+    :root {
+      --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+      --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    }
+    body > header {
+      padding-top: calc(.875rem + var(--sat));
+    }
+    #lockScreen, #exitAppOverlay, #privacyCurtain {
+      padding-top: calc(1rem + var(--sat));
+      padding-bottom: calc(1rem + var(--sab));
+    }
+    #noteViewer {
+      padding-top: var(--sat);
+      padding-bottom: var(--sab);
+    }
+
     /* Navegação acompanha as variáveis do tema ativo (Padrão, Escuro ou Claro). */
     .side-menu-item { width:100%; display:flex; align-items:center; gap:.9rem; min-height:48px; padding:.75rem .9rem; border-radius:.85rem; background:transparent; border:0; color:rgb(var(--s-400)); font-size:.875rem; font-weight:600; text-align:left; -webkit-tap-highlight-color:transparent; user-select:none; transition:color .15s; }
     .side-menu-item svg { width:1.15rem; height:1.15rem; flex:none; }
@@ -53,10 +70,10 @@
       position:fixed; left:0; right:0; bottom:0; width:100%;
       max-height:82vh; max-height:82dvh; z-index:95; isolation:isolate;
       display:flex; flex-direction:column; overflow:hidden;
-      padding-bottom:env(safe-area-inset-bottom);
+      padding-bottom:var(--sab);
       background-color:rgb(var(--s-950)); color:rgb(var(--s-100));
       border-color:rgb(var(--s-800));
-      transform:translateY(calc(100% + env(safe-area-inset-bottom)));
+      transform:translateY(calc(100% + var(--sab)));
       visibility:hidden; pointer-events:none; will-change:transform;
       transition:transform .32s cubic-bezier(.22,.8,.25,1), visibility 0s linear .32s;
     }
@@ -74,12 +91,12 @@
     .bottom-navigation {
       position:fixed; left:0; right:0; bottom:0; width:100%; z-index:80;
       display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
-      padding:.45rem .5rem calc(.45rem + env(safe-area-inset-bottom));
+      padding:.45rem .5rem calc(.45rem + var(--sab));
       min-height:4.65rem; background:rgb(var(--s-950) / .98);
       border-top:1px solid rgb(var(--s-700) / .72);
     }
     /* Reserva espaço real no contêiner rolável para a barra fixa e a área segura. */
-    #appScroll > main { padding-bottom:calc(6rem + env(safe-area-inset-bottom)); }
+    #appScroll > main { padding-bottom:calc(6rem + var(--sab)); }
     .bottom-nav-item { min-width:0; min-height:3.65rem; display:flex; align-items:center; justify-content:center; background:transparent; border:0; box-shadow:none; color:rgb(var(--s-400)); border-radius:1rem; -webkit-tap-highlight-color:transparent; user-select:none; transition:color .18s,transform .12s; }
     .bottom-nav-item svg { width:1.85rem; height:1.85rem; stroke-width:1.8; }
     .bottom-nav-item:active { transform:scale(.94); }
@@ -123,11 +140,11 @@
     #calculatorModal {
       align-items:flex-end;
       overflow-y:auto;
-      padding:calc(.75rem + env(safe-area-inset-top)) .75rem calc(5.5rem + env(safe-area-inset-bottom));
+      padding:calc(.75rem + var(--sat)) .75rem calc(5.5rem + var(--sab));
       -webkit-overflow-scrolling:touch;
     }
     #calculatorModal > div {
-      max-height:calc(100dvh - 7rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      max-height:calc(100dvh - 7rem - var(--sat) - var(--sab));
       overflow-y:auto;
       overscroll-behavior:contain;
       scrollbar-width:thin;
@@ -1822,7 +1839,7 @@
                 </div>
               </div>
               <p id="brapiQuotaRuleHint" class="text-[11px] text-slate-400 leading-relaxed pt-2 border-t border-slate-800/80">
-                Intervalo calculado no horário de pregão da B3 (10h–18h, seg–sex). Com pregão fechado, permite 1 consulta se houver limite diário disponível para obter o preço de fechamento.
+                Intervalo mínimo de 30 min no pregão da B3 (10h–18h, seg–sex), acompanhando a renovação da brapi.dev. Após as 18h35, faz 1 consulta de fechamento se ainda não estiver salva.
               </p>
             </div>
 

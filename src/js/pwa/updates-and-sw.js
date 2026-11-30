@@ -1,5 +1,7 @@
 // Controle de versão, novidades do changelog, registro do Service Worker e tratamento global de erros.
 
+import { isNativeApp } from '../native/native-bridge.js';
+import { CHANGELOG_REMOTE_URL, DIVIDENDOS_REMOTE_URL } from '../native/native-config.js';
 import { isLocalEmpty } from '../sync/google-drive.js';
 import { ledgerlyModal, showToast } from '../ui/navigation.js';
 
@@ -62,7 +64,93 @@ export async function maybeShowWhatsNew() {
   await ledgerlyModal({ title: `O que há de novo · ${APP_INFO.version}`, message: changelogText(entries), buttons: [{ label: 'Entendi', value: 'ok', primary: true }] });
   mark();
 }
+function resolveRemoteChangelogUrl() {
+  if (CHANGELOG_REMOTE_URL) return CHANGELOG_REMOTE_URL;
+  if (DIVIDENDOS_REMOTE_URL) {
+    return DIVIDENDOS_REMOTE_URL.replace(/\/dividendos\.json(?:\?.*)?$/i, '/changelog.js');
+  }
+  return '';
+}
+
+function unescapeJsSingleString(raw) {
+  return String(raw || '')
+    .replace(/\\'/g, "'")
+    .replace(/\\"/g, '"')
+    .replace(/\\n/g, '\n')
+    .replace(/\\\\/g, '\\');
+}
+
+// Lê version, build e as entradas mais recentes do changelog.js remoto sem usar eval/Function (CSP estrita).
+export function parseRemoteChangelogJs(source) {
+  const txt = String(source || '');
+  const verMatch = txt.match(/version\s*:\s*'([^']+)'/);
+  const buildMatch = txt.match(/build\s*:\s*(\d+)/);
+  if (!verMatch && !buildMatch) return null;
+
+  const entries = [];
+  const entryRe = /\{\s*version\s*:\s*'([^']+)'\s*,\s*date\s*:\s*'([^']*)'\s*,\s*notes\s*:\s*\[([\s\S]*?)\]\s*\}/g;
+  let m;
+  while ((m = entryRe.exec(txt)) !== null && entries.length < 15) {
+    const notes = [];
+    const noteRe = /'((?:\\.|[^'\\])*)'/g;
+    let nm;
+    while ((nm = noteRe.exec(m[3])) !== null) {
+      notes.push(unescapeJsSingleString(nm[1]));
+    }
+    entries.push({ version: m[1], date: m[2], notes });
+  }
+
+  return {
+    version: verMatch ? verMatch[1] : '0.0.0',
+    build: buildMatch ? Number(buildMatch[1]) : 0,
+    entries
+  };
+}
+
+async function checkForNativeApkUpdate() {
+  if (!navigator.onLine) { showToast('Sem internet para verificar atualizações.', 'info'); return; }
+  const remoteUrl = resolveRemoteChangelogUrl();
+  if (!remoteUrl) {
+    showToast('Verificação remota indisponível nesta compilação do APK.', 'info');
+    return;
+  }
+
+  const statusEl = document.getElementById('aboutUpdateStatus');
+  if (statusEl) statusEl.textContent = 'Verificando nova versão do aplicativo…';
+
+  try {
+    const resp = await fetch(`${remoteUrl}?t=${Date.now()}`, { cache: 'no-store' });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const remote = parseRemoteChangelogJs(await resp.text());
+    if (!remote) throw new Error('Formato de changelog inválido');
+
+    const isNewer = (remote.build > (Number(APP_INFO.build) || 0)) || cmpVer(remote.version, APP_INFO.version) > 0;
+    if (!isNewer) {
+      if (statusEl) statusEl.textContent = `Você já está na versão mais recente (${APP_INFO.version} · build ${APP_INFO.build}).`;
+      showToast(`Você já está na versão mais recente (${APP_INFO.version}).`, 'success');
+      return;
+    }
+
+    const entries = newerEntries(remote.entries, APP_INFO.version);
+    if (statusEl) statusEl.textContent = `Nova versão ${remote.version} (build ${remote.build}) disponível para gerar/instalar o APK.`;
+    const notesBlock = entries.length ? `\n\n${changelogText(entries)}` : '';
+    await ledgerlyModal({
+      title: `Nova versão ${remote.version} disponível`,
+      message: `Versão instalada: ${APP_INFO.version} (build ${APP_INFO.build})\nVersão disponível: ${remote.version} (build ${remote.build})${notesBlock}\n\nGere e instale o novo APK pelo GitHub Actions (Gerar APK Android) para atualizar mantendo seus dados.`,
+      buttons: [{ label: 'Entendi', value: 'ok', primary: true }]
+    });
+  } catch (err) {
+    console.warn('Falha ao verificar atualização do APK:', err);
+    if (statusEl) statusEl.textContent = 'Não foi possível verificar agora.';
+    showToast('Não foi possível verificar atualizações agora.', 'error');
+  }
+}
+
 export async function checkForUpdate() {
+  if (isNativeApp()) {
+    await checkForNativeApkUpdate();
+    return;
+  }
   const reg = window.__swReg;
   if (!reg) { showToast('Atualizações automáticas não estão disponíveis neste navegador.', 'info'); return; }
   if (!navigator.onLine) { showToast('Sem internet para verificar atualizações.', 'info'); return; }
@@ -77,7 +165,10 @@ function renderAbout() {
   set('appVersionLabel', `${APP_INFO.version} (build ${APP_INFO.build})`);
   set('aboutVersion', `Versão ${APP_INFO.version} · build ${APP_INFO.build}`);
   set('aboutSummaryText', pendingWorker ? 'Nova versão disponível' : 'Novidades e atualizações');
-  set('aboutUpdateStatus', pendingWorker ? 'Há uma nova versão pronta para instalar.' : 'Toque em “Verificar atualização” para procurar novidades.');
+  const defaultStatus = isNativeApp()
+    ? 'Toque em “Verificar atualização” para checar se há um APK mais novo.'
+    : 'Toque em “Verificar atualização” para procurar novidades.';
+  set('aboutUpdateStatus', pendingWorker ? 'Há uma nova versão pronta para instalar.' : defaultStatus);
   const dot = document.getElementById('updateDot'); if (dot) dot.classList.toggle('hidden', !pendingWorker);
   const ab = document.getElementById('aboutApplyBtn'); if (ab) ab.classList.toggle('hidden', !pendingWorker);
   const list = document.getElementById('aboutChangelog');

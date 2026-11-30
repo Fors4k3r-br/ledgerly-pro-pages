@@ -2,6 +2,7 @@
 // Apuração Mensal (isenção R$ 20 mil, prejuízo acumulado e DARF), Operações e exportação PDF/Excel.
 
 import { makeSheetXml, zipStore } from './excel-export.js';
+import { downloadOrShareFile } from '../native/native-bridge.js';
 import { buildIrpfPdfBlob } from './pdf-export.js';
 import { buildIrpfReportDataset } from './irpf.js';
 import { db } from '../core/state.js';
@@ -461,19 +462,14 @@ function getReportExportData() {
 // =========================================================================
 // EXPORTAÇÃO PDF (geração binária direta em memória — sem pop-up / window.print)
 // =========================================================================
-export function exportReportsPDF() {
+export async function exportReportsPDF() {
   try {
     const d = getReportExportData();
     const blob = buildIrpfPdfBlob(d);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Ledgerly_IRPF_${d.year}.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    showToast('Relatório PDF gerado com sucesso.', 'success');
+    const dl = await downloadOrShareFile(blob, `Ledgerly_IRPF_${d.year}.pdf`, 'application/pdf', { dialogTitle: 'Salvar relatório IRPF (PDF)' });
+    if (!dl || !dl.cancelled) {
+      showToast('Relatório PDF gerado com sucesso.', 'success');
+    }
   } catch (err) {
     console.error('Erro ao gerar relatório PDF:', err);
     showToast('Não foi possível gerar o arquivo PDF.', 'error');
@@ -483,7 +479,7 @@ export function exportReportsPDF() {
 // =========================================================================
 // EXPORTAÇÃO EXCEL (.xlsx com 4 abas: Bens e Direitos, Rendimentos, Apuração Mensal, Operações)
 // =========================================================================
-export function exportReportsExcel() {
+export async function exportReportsExcel() {
   const d = getReportExportData();
 
   const assets = [
@@ -547,14 +543,19 @@ export function exportReportsExcel() {
     { name: 'xl/worksheets/sheet4.xml', data: makeSheetXml(operations) }
   ];
 
-  const blob = zipStore(files);
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `Ledgerly_IRPF_${d.year}.xlsx`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-  showToast('Planilha Excel gerada (4 abas).', 'success');
+  try {
+    const blob = zipStore(files);
+    const dl = await downloadOrShareFile(
+      blob,
+      `Ledgerly_IRPF_${d.year}.xlsx`,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      { dialogTitle: 'Salvar planilha IRPF (Excel)' }
+    );
+    if (!dl || !dl.cancelled) {
+      showToast('Planilha Excel gerada (4 abas).', 'success');
+    }
+  } catch (err) {
+    console.error('Erro ao gerar planilha Excel:', err);
+    showToast('Não foi possível gerar a planilha Excel.', 'error');
+  }
 }

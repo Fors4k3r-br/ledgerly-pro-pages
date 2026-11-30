@@ -3,7 +3,7 @@
 O mesmo código do PWA roda dentro de um app Android. O PWA do GitHub Pages continua funcionando normalmente.
 
 ## Gerar o APK
-1. No GitHub: aba **Actions** > **Gerar APK Android** > **Run workflow**.
+1. No GitHub: aba **Actions** > **Gerar APK Android** > **Run workflow** (workflow em `.github/workflows/android.yml`).
 2. Ao terminar (5–10 min), abra a execução e baixe o `.zip` em **Artifacts**. Dentro está o `.apk`.
 3. No celular, abra o APK e permita "instalar apps desconhecidos" para o navegador/gerenciador de arquivos.
 
@@ -20,9 +20,14 @@ Sem chave própria o workflow gera um APK **debug**, e cada build usa uma chave 
    - `ANDROID_KEY_PASSWORD` = senha da chave
 4. Rode o workflow de novo: o APK sai assinado (release) e pode ser atualizado por cima.
 
-## Diferenças do app nativo
-- **Sair** fecha o app de verdade (`App.exitApp()`).
-- **Biometria** usa o BiometricPrompt do Android (impressão digital/rosto/bloqueio do aparelho).
-- Sem service worker: o app é atualizado instalando um APK novo (versão vem do `changelog.js`).
-- `allowBackup` desativado: os dados do app não vão para o backup do Google.
-- Os dados do PWA (IndexedDB do navegador) NÃO migram sozinhos: exporte o backup `.lgp` no PWA e restaure no app.
+## Recursos nativos no APK (sem alterar o PWA)
+- **Botão Voltar nativo (`@capacitor/app`):** intercepta o botão/gesto Voltar direto do Android (inclusive sem toque prévio na tela), sem depender de `history.pushState`.
+- **Sair fecha o app de verdade (`App.exitApp()`).**
+- **Biometria nativa (`@aparajita/capacitor-biometric-auth`):** usa o BiometricPrompt do Android (digital/rosto/bloqueio do aparelho).
+- **Downloads e compartilhamento nativos (`@capacitor/filesystem` + `@capacitor/share`):** backups `.lgp`, bancos `.db`, PDFs de notas e relatórios IRPF (`.pdf` / `.xlsx`) abrem o menu nativo de salvar/compartilhar do Android.
+- **Auto-bloqueio e privacidade reais (`appStateChange` + `@capacitor/privacy-screen`):** monitora minimização pelo ciclo de vida nativo da Activity e aplica `FLAG_SECURE` quando *"Ocultar tela no seletor de apps"* está ativo.
+- **Edge-to-Edge (`SystemBars` do Capacitor 8):** respeita a barra de status e a barra de gestos via `--safe-area-inset-*` e ajusta a cor dos ícones do sistema ao tema ativo.
+- **Verificação de atualização do APK:** em Configurações → Versão, *"Verificar atualização"* consulta o `changelog.js` publicado no GitHub Pages e avisa se houver uma versão mais nova.
+- **Versionamento automático:** `android.yml` preenche `versionName` e `versionCode` automaticamente com base em `changelog.js` e mantém `allowBackup="false"`.
+- **Migração de dados:** os dados do PWA (IndexedDB do navegador) não migram sozinhos para o APK — exporte o backup `.lgp` no PWA e restaure no app.
+- **Google Drive no APK:** o Worker (`worker/workers.js`) já aceita a origem `https://localhost`, mas o login OAuth web (GSI) pode ser bloqueado pelo Google em WebViews embutidos — se quiser sincronizar pelo Google Drive dentro do APK, será necessário migrar o login para Chrome Custom Tabs ou plugin OAuth nativo.

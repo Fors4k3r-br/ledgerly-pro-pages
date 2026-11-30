@@ -1,12 +1,17 @@
 // Cloudflare Worker: troca e renova tokens do Google para o Ledgerly Pro.
 // Variáveis: GOOGLE_CLIENT_ID (texto), GOOGLE_CLIENT_SECRET (SEGREDO), REDIRECT_URI = postmessage (texto)
-const ALLOWED_ORIGIN = 'https://fors4k3r-br.github.io';
+const ALLOWED_ORIGINS = new Set([
+  'https://fors4k3r-br.github.io',
+  'https://localhost',
+  'capacitor://localhost',
+]);
 
 export default {
   async fetch(request, env) {
-    const origin = request.headers.get('Origin');
+    const origin = request.headers.get('Origin') || '';
+    const allowed = ALLOWED_ORIGINS.has(origin);
     const cors = {
-      'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
+      'Access-Control-Allow-Origin': allowed ? origin : 'https://fors4k3r-br.github.io',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
       'Vary': 'Origin',
@@ -15,8 +20,8 @@ export default {
       new Response(JSON.stringify(obj), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
     if (request.method === 'OPTIONS')
-      return new Response(null, { status: origin === ALLOWED_ORIGIN ? 204 : 403, headers: cors });
-    if (origin !== ALLOWED_ORIGIN) return json({ error: 'forbidden_origin' }, 403);
+      return new Response(null, { status: allowed ? 204 : 403, headers: cors });
+    if (!allowed) return json({ error: 'forbidden_origin' }, 403);
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
     let body;
