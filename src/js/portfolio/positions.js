@@ -5,7 +5,7 @@ import { setManualSectorClass, classifyTicker, subsetoresDe, setorOptions } from
 import { db, dailyDb, isAppExited, isPrivacyMode, allPositionsData, setAllPositionsData } from '../core/state.js';
 import { autoHideTooltipPlugin, escapeSavedNoteText, formatMoney, formatNumber, formatPercent, toISODate, todayISO } from '../core/utils.js';
 import { refreshAllViews, registerFreshInstallResetHandler, requestQuotesSync } from '../core/events.js';
-import { getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase } from '../core/database.js';
+import { getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase, upsertAssetMetadata } from '../core/database.js';
 import { isLocalEmpty, syncState } from '../sync/google-drive.js';
 import { ledgerlyModal, openConfirmDialog, showToast, switchTab, themeRgb } from '../ui/navigation.js';
 
@@ -592,7 +592,10 @@ export async function updateTickerQuote(ticker) {
     showToast('Informe uma cotação válida.', 'error');
     return;
   }
-  db.run('INSERT OR REPLACE INTO cotacoes_atuais (ticker, preco_atual) VALUES (?, ?)', [ticker, val]);
+  const cleanTicker = String(ticker || '').toUpperCase().trim();
+  const quoteTs = new Date().toISOString();
+  db.run('INSERT OR REPLACE INTO cotacoes_atuais (ticker, preco_atual, atualizado_em) VALUES (?, ?, ?)', [cleanTicker, val, quoteTs]);
+  upsertAssetMetadata(cleanTicker, null, quoteTs);
   await persistSQLiteToIndexedDB();
   refreshAllViews();
   showToast(`Cotação de ${ticker} atualizada!`, 'success');

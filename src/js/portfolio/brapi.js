@@ -2,7 +2,7 @@
 
 import { db, isAppExited } from '../core/state.js';
 import { refreshAllViews, registerQuotesSyncHandler } from '../core/events.js';
-import { getSetting, persistSQLiteToIndexedDB, setSetting, setSettingsBatch } from '../core/database.js';
+import { getSetting, persistSQLiteToIndexedDB, setSetting, setSettingsBatch, upsertAssetMetadata } from '../core/database.js';
 import { getConsolidatedPositions, updateQuotesLabel } from './positions.js';
 import { ledgerlyModal, showToast } from '../ui/navigation.js';
 
@@ -628,10 +628,13 @@ export async function syncAllQuotesFromBrapi(silent = false, isTestFromConfig = 
       requestsConsumed++;
       const result = data?.results?.[0];
       if (result && typeof result.regularMarketPrice === 'number') {
+        const cleanTicker = ticker.toUpperCase().trim();
+        const quoteTs = new Date().toISOString();
         db.run(
-          'INSERT OR REPLACE INTO cotacoes_atuais (ticker, preco_atual) VALUES (?, ?)',
-          [ticker.toUpperCase(), result.regularMarketPrice]
+          'INSERT OR REPLACE INTO cotacoes_atuais (ticker, preco_atual, atualizado_em) VALUES (?, ?, ?)',
+          [cleanTicker, result.regularMarketPrice, quoteTs]
         );
+        upsertAssetMetadata(cleanTicker, null, quoteTs);
         updatedCount++;
       }
     }
