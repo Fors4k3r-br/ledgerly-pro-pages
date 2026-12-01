@@ -29,9 +29,7 @@ function nextPaintFrame() {
 
 function setPdfImportUiBusy(busy) {
   const btnFiles = document.getElementById('btnImportPdfFiles');
-  const btnDir = document.getElementById('btnImportPdfDir');
   if (btnFiles) btnFiles.disabled = busy;
-  if (btnDir) btnDir.disabled = busy;
 }
 
 function updatePdfImportProgress({ visible, current = 0, total = 0, fileName = '', okCount = 0, dupCount = 0, errCount = 0, title = '' }) {
