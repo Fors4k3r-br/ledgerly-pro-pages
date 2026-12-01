@@ -468,7 +468,7 @@ export async function exportReportsPDF() {
     const blob = buildIrpfPdfBlob(d);
     const dl = await downloadOrShareFile(blob, `Ledgerly_IRPF_${d.year}.pdf`, 'application/pdf', { dialogTitle: 'Salvar relatório IRPF (PDF)' });
     if (!dl || !dl.cancelled) {
-      showToast('Relatório PDF gerado com sucesso.', 'success');
+      showToast(dl && dl.savedPath ? `PDF salvo em ${dl.savedPath}` : 'Relatório PDF gerado com sucesso.', 'success');
     }
   } catch (err) {
     console.error('Erro ao gerar relatório PDF:', err);
@@ -552,7 +552,7 @@ export async function exportReportsExcel() {
       { dialogTitle: 'Salvar planilha IRPF (Excel)' }
     );
     if (!dl || !dl.cancelled) {
-      showToast('Planilha Excel gerada (4 abas).', 'success');
+      showToast(dl && dl.savedPath ? `Excel salvo em ${dl.savedPath}` : 'Planilha Excel gerada (4 abas).', 'success');
     }
   } catch (err) {
     console.error('Erro ao gerar planilha Excel:', err);
