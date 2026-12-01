@@ -156,7 +156,13 @@ export async function checkForUpdate() {
   const reg = window.__swReg;
   if (!reg) { showToast('Atualizações automáticas não estão disponíveis neste navegador.', 'info'); return; }
   if (!navigator.onLine) { showToast('Sem internet para verificar atualizações.', 'info'); return; }
-  try { await reg.update(); } catch (_) { showToast('Não foi possível verificar agora.', 'error'); return; }
+  try {
+    await reg.update();
+  } catch (err) {
+    console.warn('Falha ao verificar atualização do SW:', err);
+    showToast('Não foi possível verificar agora.', 'error');
+    return;
+  }
   await new Promise(r => setTimeout(r, 1500));
   if (pendingWorker || reg.waiting) { if (!pendingWorker) setPendingUpdate(reg.waiting); showUpdateDialog(); }
   else if (reg.installing) showToast('Baixando a nova versão… tente novamente em instantes.', 'info');
@@ -198,7 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
 if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('./service-worker.js', { scope: './' });
+      const reg = await navigator.serviceWorker.register('./service-worker.js', { scope: './', updateViaCache: 'none' });
       window.__swReg = reg;
       const offer = worker => setPendingUpdate(worker);
       if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
