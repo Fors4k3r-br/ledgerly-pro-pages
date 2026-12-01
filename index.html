@@ -740,18 +740,9 @@
               <i data-lucide="file-up" class="w-5 h-5"></i><span>Importar notas (PDF)</span>
             </button>
 
-            <input
-              type="file"
-              id="pdfDirInput"
-              webkitdirectory
-              directory
-              multiple
-              class="hidden"
-              data-change="handlePdfSelection" data-arg="diretorio"
-            />
-            <button type="button" id="btnImportPdfDir" data-click="triggerClick" data-target="pdfDirInput" class="w-full py-2.5 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 disabled:opacity-50 border border-slate-700 text-slate-300 text-xs font-semibold transition flex items-center justify-center gap-2">
-              <i data-lucide="folder-search" class="w-4 h-4"></i><span>Importar uma pasta inteira (ignora notas já salvas)</span>
-            </button>
+            <p class="text-[11px] text-slate-400 text-center leading-snug">
+              Você pode selecionar vários PDFs de uma vez — notas já salvas são ignoradas automaticamente.
+            </p>
           </div>
 
           <!-- Feedback em tempo real durante a leitura dos PDFs -->

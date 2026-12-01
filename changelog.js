@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.72',
-  build: 96,
+  version: '1.4.73',
+  build: 97,
   entries: [
+    {
+      version: '1.4.73',
+      date: '2026-12-01',
+      notes: [
+        'Salvamento direto em Downloads/LedgerlyPro/ no APK Android (native-bridge.js e .github/workflows/android.yml): adicionado plugin nativo LedgerlyDownloads via MediaStore.Downloads (compatível com Scoped Storage do Android 10+ sem permissões extras) e diálogo rápido para renomear o arquivo antes de salvar (preservando a extensão automaticamente).',
+        'Limpeza da tela de importação de notas (index.html, bootstrap.js e notes-manager.js): removido o botão redundante "Importar uma pasta inteira (ignora notas já salvas)" tanto no PWA quanto no APK, mantendo a seleção múltipla de PDFs com aviso discreto de que notas já salvas são ignoradas automaticamente.'
+      ]
+    },
     {
       version: '1.4.72',
       date: '2026-12-01',
