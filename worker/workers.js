@@ -8,7 +8,7 @@ const ALLOWED_ORIGINS = new Set([
 
 const ALLOWED_REDIRECT_URIS = new Set([
   'postmessage',
-  'https://fors4k3r-br.github.io/ledgerly-pro/oauth-callback.html',
+  'https://fors4k3r-br.github.io/ledgerly-pro-pages/oauth-callback.html',
 ]);
 
 export default {

@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.78',
-  build: 102,
+  version: '1.4.79',
+  build: 103,
   entries: [
+    {
+      version: '1.4.79',
+      date: '2026-12-01',
+      notes: [
+        'Alinhamento do redirect_uri de retorno OAuth no APK para o caminho real do GitHub Pages (https://fors4k3r-br.github.io/ledgerly-pro-pages/oauth-callback.html) no google-drive.js e no worker/workers.js.'
+      ]
+    },
     {
       version: '1.4.78',
       date: '2026-12-01',

@@ -12,7 +12,7 @@ import { ledgerlyModal, openConfirmDialog, pushOverlayHistoryStep, renderThemeCa
 // ===== SINCRONIZAÇÃO COM GOOGLE DRIVE =====
 const GOOGLE_CLIENT_ID = '708031911015-r1ujdi4nug06jsn2fldc26m51fvumamq.apps.googleusercontent.com';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-const OAUTH_CALLBACK_URI = 'https://fors4k3r-br.github.io/ledgerly-pro/oauth-callback.html';
+const OAUTH_CALLBACK_URI = 'https://fors4k3r-br.github.io/ledgerly-pro-pages/oauth-callback.html';
 const APK_OAUTH_DEEP_LINK = 'br.com.ledgerly.pro://oauth2redirect';
 const SYNC_FILE = 'ledgerly_pair_v3.db.enc';
 const SYNC_LS = 'ledgerly_sync';
