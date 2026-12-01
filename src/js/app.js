@@ -1,6 +1,7 @@
 // Ponto único de entrada do Ledgerly Pro.
 // Arquitetura 100% em ES Modules (DAG sem ciclos, zero funções em globalThis, CSP sem unsafe-inline em scripts).
 import '../../changelog.js';
+import './native/oauth-bounce.js';
 import './portfolio/sectors-data.js';
 
 import './native/native-bridge.js';
