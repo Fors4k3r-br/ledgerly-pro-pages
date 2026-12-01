@@ -38,9 +38,8 @@ function handleHardwareBackAction() {
 
 // Intercepta o botão/gesto "Voltar" imediatamente (fora do DOMContentLoaded),
 // sem depender da conclusão de sync, desbloqueio ou cotações.
-if (isNativeApp()) {
-  nativeAddBackButtonListener(() => handleHardwareBackAction());
-} else {
+const nativeBackAttached = isNativeApp() && Boolean(nativeAddBackButtonListener(() => handleHardwareBackAction()));
+if (!nativeBackAttached) {
   window.addEventListener('popstate', (event) => {
     syncBrowserHistoryDepth(event.state);
     if (consumeStaleHistoryRewind()) return;

@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.69',
-  build: 93,
+  version: '1.4.70',
+  build: 94,
   entries: [
+    {
+      version: '1.4.70',
+      date: '2026-12-01',
+      notes: [
+        'Nova opção na tela da brapi.dev (index.html, brapi.js e actions.js): adicionada a caixa "Respeitar intervalo mínimo de 30 min" (habilitada por padrão) junto à atualização automática ao abrir o app, ambas alinhadas com a caixa à esquerda, espaçamento uniforme e divisória. Ao desativar, remove apenas o piso de 30 min e mantém a trava pelo intervalo calculado no Controle de Requisições.',
+        'Correção do acesso a plugins nativos e botão Voltar no APK Android/Capacitor (native-bridge.js e bootstrap.js): plugin() agora resolve diretamente via window.Capacitor.Plugins antes de recorrer a registerPlugin(), destravando o listener nativo de backButton (além de Filesystem, Share, BiometricAuthNative e PrivacyScreen) e mantendo fallback seguro para popstate.'
+      ]
+    },
     {
       version: '1.4.69',
       date: '2026-11-30',

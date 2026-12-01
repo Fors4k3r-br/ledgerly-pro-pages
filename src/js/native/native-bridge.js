@@ -10,21 +10,15 @@ export function isNativeApp() {
   try { return Boolean(cap() && cap().isNativePlatform && cap().isNativePlatform()); } catch (_) { return false; }
 }
 
-function isPluginAvailable(name) {
-  try {
-    const c = cap();
-    if (!c) return false;
-    if (typeof c.isPluginAvailable === 'function') return Boolean(c.isPluginAvailable(name));
-    return true;
-  } catch (_) {
-    return false;
-  }
-}
-
 function plugin(name) {
   try {
-    if (!isNativeApp() || !isPluginAvailable(name)) return null;
-    return cap().registerPlugin(name);
+    if (!isNativeApp()) return null;
+    const c = cap();
+    if (!c) return null;
+    // Sem bundler, os plugins compilados no APK ficam expostos diretamente em window.Capacitor.Plugins.
+    if (c.Plugins && c.Plugins[name]) return c.Plugins[name];
+    if (typeof c.registerPlugin === 'function') return c.registerPlugin(name);
+    return null;
   } catch (_) {
     return null;
   }

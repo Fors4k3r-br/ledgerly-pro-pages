@@ -44,6 +44,7 @@ import {
   syncAllQuotesFromBrapi,
   testAndSyncBrapiConnection,
   toggleBrapiAutoSync,
+  toggleBrapiMinInterval,
   toggleBrapiTokenVisibility
 } from '../portfolio/brapi.js';
 import {
@@ -277,6 +278,7 @@ const CHANGE_ACTIONS = {
   provAutoTax: () => provAutoTax(),
   onProvCorretoraChange: () => onProvCorretoraChange(),
   toggleBrapiAutoSync: el => toggleBrapiAutoSync(Boolean(el.checked)),
+  toggleBrapiMinInterval: el => toggleBrapiMinInterval(Boolean(el.checked)),
   onBrapiControlModeChange: el => onBrapiControlModeChange(el.value),
   setTheme: el => setTheme(el.dataset.arg),
   setConflictMode: el => setConflictMode(el.dataset.arg),

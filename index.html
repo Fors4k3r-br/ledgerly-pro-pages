@@ -1736,16 +1736,36 @@
             </button>
           </div>
 
-          <div class="flex items-center justify-between pt-2 border-t border-slate-800/80">
-            <label for="brapiAutoSyncToggle" class="text-xs text-slate-300 cursor-pointer">
-              Atualizar cotações automaticamente ao abrir o app
+          <div class="pt-3 border-t border-slate-800/80 divide-y divide-slate-800/70">
+            <label for="brapiAutoSyncToggle" class="flex items-start gap-3 pb-3 cursor-pointer">
+              <input
+                type="checkbox"
+                id="brapiAutoSyncToggle"
+                data-change="toggleBrapiAutoSync"
+                class="mt-0.5 w-4 h-4 shrink-0 accent-emerald-500 rounded cursor-pointer"
+              />
+              <span class="text-xs text-slate-300 leading-relaxed">
+                Atualizar cotações automaticamente ao abrir o app
+              </span>
             </label>
-            <input
-              type="checkbox"
-              id="brapiAutoSyncToggle"
-              data-change="toggleBrapiAutoSync"
-              class="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
-            />
+
+            <label for="brapiMinIntervalToggle" class="flex items-start gap-3 pt-3 cursor-pointer">
+              <input
+                type="checkbox"
+                id="brapiMinIntervalToggle"
+                data-change="toggleBrapiMinInterval"
+                checked
+                class="mt-0.5 w-4 h-4 shrink-0 accent-emerald-500 rounded cursor-pointer"
+              />
+              <span class="min-w-0">
+                <span class="block text-xs text-slate-300 leading-relaxed">
+                  Respeitar intervalo mínimo de 30 min
+                </span>
+                <span class="block text-[11px] text-slate-500 leading-snug mt-0.5">
+                  Acompanha a renovação da brapi.dev. Ao desativar, vale o intervalo calculado no Controle de Requisições.
+                </span>
+              </span>
+            </label>
           </div>
         </form>
 

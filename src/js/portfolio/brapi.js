@@ -169,11 +169,16 @@ export function computeBrapiQuotaPlan(overrides = {}) {
     ? Math.floor(effectiveDailyLimit / assetCount)
     : 0;
 
+  const minIntervalEnabled = overrides.minIntervalEnabled !== undefined
+    ? Boolean(overrides.minIntervalEnabled)
+    : (getSetting('brapi_min_interval_30m') !== '0');
+
   let intervalMinutes = null;
   if (assetCount > 0 && reqPerAssetDay > 0) {
+    const floorMinutes = minIntervalEnabled ? MIN_INTERVAL_MINUTES : 1;
     intervalMinutes = reqPerAssetDay === 1
       ? B3_TRADING_MINUTES
-      : Math.max(MIN_INTERVAL_MINUTES, Math.ceil(B3_TRADING_MINUTES / reqPerAssetDay));
+      : Math.max(floorMinutes, Math.ceil(B3_TRADING_MINUTES / reqPerAssetDay));
   }
 
   const nowParts = getB3TimeParts(overrides.now instanceof Date ? overrides.now : new Date());
@@ -198,6 +203,7 @@ export function computeBrapiQuotaPlan(overrides = {}) {
     assetCount,
     reqPerAssetDay,
     intervalMinutes,
+    minIntervalEnabled,
     dailyUsed,
     monthlyUsed,
     dailyRemaining: Math.max(0, effectiveDailyLimit - dailyUsed),
@@ -628,7 +634,9 @@ function renderBrapiQuotaUI(overrides = {}) {
       ruleHint.textContent = `O limite diário informado (${formatIntBR(plan.dailyLimit)}) excede o limite mensal (${formatIntBR(plan.monthlyLimit)}); o controle respeitará o teto mensal.`;
       ruleHint.className = 'text-[11px] text-amber-300 leading-relaxed pt-2 border-t border-slate-800/80';
     } else {
-      ruleHint.textContent = 'Intervalo mínimo de 30 min no pregão da B3 (10h–18h, seg–sex), acompanhando a renovação da brapi.dev. Após as 18h35, faz 1 consulta de fechamento se ainda não estiver salva.';
+      ruleHint.textContent = plan.minIntervalEnabled
+        ? 'Intervalo mínimo de 30 min no pregão da B3 (10h–18h, seg–sex), acompanhando a renovação da brapi.dev. Após as 18h35, faz 1 consulta de fechamento se ainda não estiver salva.'
+        : 'Intervalo calculado livremente no pregão da B3 (10h–18h, seg–sex) sem o piso de 30 min. Após as 18h35, faz 1 consulta de fechamento se ainda não estiver salva.';
       ruleHint.className = 'text-[11px] text-slate-400 leading-relaxed pt-2 border-t border-slate-800/80';
     }
   }
@@ -664,6 +672,9 @@ export function loadBrapiSettingsToUI() {
 
   const toggle = document.getElementById('brapiAutoSyncToggle');
   if (toggle) toggle.checked = autoSync;
+
+  const minIntervalToggle = document.getElementById('brapiMinIntervalToggle');
+  if (minIntervalToggle) minIntervalToggle.checked = getSetting('brapi_min_interval_30m') !== '0';
 
   const badge = document.getElementById('brapiConfigBadge');
   if (badge) {
@@ -795,6 +806,17 @@ export async function saveBrapiQuotaConfig(event) {
 export async function toggleBrapiAutoSync(checked) {
   await setSetting('brapi_auto_sync', checked ? '1' : '0');
   showToast(checked ? 'Atualização automática ativada!' : 'Atualização automática desativada.', 'info');
+}
+
+export async function toggleBrapiMinInterval(checked) {
+  await setSetting('brapi_min_interval_30m', checked ? '1' : '0');
+  renderBrapiQuotaUI();
+  showToast(
+    checked
+      ? 'Intervalo mínimo de 30 min ativado.'
+      : 'Piso de 30 min desativado; vale o intervalo do Controle de Requisições.',
+    'info'
+  );
 }
 
 export async function testAndSyncBrapiConnection() {
