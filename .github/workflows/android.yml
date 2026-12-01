@@ -36,7 +36,7 @@ jobs:
         run: |
           rm -rf www
           mkdir -p www
-          cp index.html manifest.json changelog.js dividendos.json www/
+          cp index.html manifest.json oauth-callback.html changelog.js dividendos.json www/
           cp -r assets icons vendor www/
           mkdir -p www/src
           cp -r src/js www/src/
@@ -125,7 +125,7 @@ jobs:
           fs.writeFileSync(gradlePath, gradle, 'utf8');
           console.log(`Android build.gradle atualizado: versionName=${ver}, versionCode=${build}`);
 
-          // 2. Desativa allowBackup no AndroidManifest.xml
+          // 2. Desativa allowBackup e configura deep link OAuth (br.com.ledgerly.pro://oauth2redirect) no AndroidManifest.xml
           const manifestPath = 'android/app/src/main/AndroidManifest.xml';
           let manifest = fs.readFileSync(manifestPath, 'utf8');
           if (/android:allowBackup="[^"]*"/.test(manifest)) {
@@ -133,8 +133,24 @@ jobs:
           } else {
             manifest = manifest.replace('<application', '<application android:allowBackup="false"');
           }
+          if (!/android:windowSoftInputMode=/.test(manifest)) {
+            manifest = manifest.replace('<activity', '<activity android:windowSoftInputMode="adjustResize"');
+          } else {
+            manifest = manifest.replace(/android:windowSoftInputMode="[^"]*"/, 'android:windowSoftInputMode="adjustResize"');
+          }
+          const oauthIntentFilter = [
+            '        <intent-filter>',
+            '          <action android:name="android.intent.action.VIEW" />',
+            '          <category android:name="android.intent.category.DEFAULT" />',
+            '          <category android:name="android.intent.category.BROWSABLE" />',
+            '          <data android:scheme="br.com.ledgerly.pro" android:host="oauth2redirect" />',
+            '        </intent-filter>'
+          ].join('\n');
+          if (!manifest.includes('android:scheme="br.com.ledgerly.pro"')) {
+            manifest = manifest.replace(/(<activity\b[^>]*>)/, `$1\n${oauthIntentFilter}`);
+          }
           fs.writeFileSync(manifestPath, manifest, 'utf8');
-          console.log('AndroidManifest.xml: allowBackup=false aplicado.');
+          console.log('AndroidManifest.xml: allowBackup=false, adjustResize e deep link OAuth configurados.');
 
           // 3. Configura cores das barras do sistema em styles.xml (#070b14)
           const stylesPath = 'android/app/src/main/res/values/styles.xml';
@@ -296,11 +312,13 @@ jobs:
                   View contentView = findViewById(android.R.id.content);
                   if (contentView != null) {
                       ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
-                          Insets bars = windowInsets.getInsets(
-                              WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                          Insets insets = windowInsets.getInsets(
+                              WindowInsetsCompat.Type.systemBars()
+                              | WindowInsetsCompat.Type.displayCutout()
+                              | WindowInsetsCompat.Type.ime()
                           );
-                          v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                          return WindowInsetsCompat.CONSUMED;
+                          v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+                          return windowInsets;
                       });
                       ViewCompat.requestApplyInsets(contentView);
                   }
