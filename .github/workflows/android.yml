@@ -57,16 +57,51 @@ jobs:
 
       - name: Gerar ícones e tela de abertura nativos do Ledgerly Pro
         run: |
+          npm install --no-save @capacitor/assets
+          rm -rf resources
           mkdir -p resources
-          cp icons/icon-512.png resources/icon-only.png
-          cp icons/icon-512-maskable.png resources/icon-foreground.png
-          cp icons/icon-512.png resources/splash.png
-          cp icons/icon-512.png resources/splash-dark.png
-          npx --yes @capacitor/assets generate --android \
+
+          node - <<'NODE'
+          const sharp = require('sharp');
+          const bg = { r: 7, g: 11, b: 20, alpha: 1 };
+
+          (async () => {
+            await sharp('icons/icon-512.png')
+              .resize(1024, 1024)
+              .png()
+              .toFile('resources/icon-only.png');
+
+            await sharp('icons/icon-512-maskable.png')
+              .resize(1024, 1024)
+              .png()
+              .toFile('resources/icon-foreground.png');
+
+            await sharp({ create: { width: 1024, height: 1024, channels: 4, background: bg } })
+              .png()
+              .toFile('resources/icon-background.png');
+
+            const logo = await sharp('icons/icon-512.png').resize(640, 640).png().toBuffer();
+            const splash = sharp({ create: { width: 2732, height: 2732, channels: 4, background: bg } })
+              .composite([{ input: logo, gravity: 'center' }])
+              .png();
+            await splash.clone().toFile('resources/splash.png');
+            await splash.clone().toFile('resources/splash-dark.png');
+            console.log('Imagens base geradas em resources/ (1024x1024 e 2732x2732).');
+          })().catch(err => { console.error(err); process.exit(1); });
+          NODE
+
+          BEFORE_HASH=$(sha256sum android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png | awk '{print $1}')
+          npx @capacitor/assets generate --android --assetPath resources \
             --iconBackgroundColor '#070b14' \
             --iconBackgroundColorDark '#070b14' \
             --splashBackgroundColor '#070b14' \
             --splashBackgroundColorDark '#070b14'
+          AFTER_HASH=$(sha256sum android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png | awk '{print $1}')
+          echo "ic_launcher.png (xxxhdpi) hash antes=${BEFORE_HASH} depois=${AFTER_HASH}"
+          if [ "${BEFORE_HASH}" = "${AFTER_HASH}" ]; then
+            echo "ERRO: os ícones nativos em mipmap-* não foram substituídos pelo @capacitor/assets."
+            exit 1
+          fi
 
       - name: Sincronizar versão (changelog.js), allowBackup=false e assinatura
         env:
@@ -100,6 +135,79 @@ jobs:
           }
           fs.writeFileSync(manifestPath, manifest, 'utf8');
           console.log('AndroidManifest.xml: allowBackup=false aplicado.');
+
+          // 3. Configura cores das barras do sistema em styles.xml (#070b14)
+          const stylesPath = 'android/app/src/main/res/values/styles.xml';
+          if (fs.existsSync(stylesPath)) {
+            let styles = fs.readFileSync(stylesPath, 'utf8');
+            const barItems = [
+              '        <item name="android:statusBarColor">#070b14</item>',
+              '        <item name="android:navigationBarColor">#070b14</item>',
+              '        <item name="android:windowBackground">#070b14</item>'
+            ].join('\n');
+            if (!styles.includes('android:statusBarColor')) {
+              styles = styles.replace(
+                /(<style name="AppTheme\.NoActionBar"[^>]*>)/,
+                `$1\n${barItems}`
+              );
+              fs.writeFileSync(stylesPath, styles, 'utf8');
+              console.log('styles.xml: cores da barra de status/navegação configuradas (#070b14).');
+            }
+          }
+
+          // 4. Aplica padding nativo de WindowInsets em MainActivity.java para evitar sobreposição
+          //    da barra de status sobre o cabeçalho no Android 15+ (edge-to-edge obrigatório).
+          const path = require('path');
+          function findMainActivity(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) {
+                const found = findMainActivity(full);
+                if (found) return found;
+              } else if (entry.name === 'MainActivity.java') {
+                return full;
+              }
+            }
+            return null;
+          }
+          const mainActivityPath = findMainActivity('android/app/src/main/java');
+          if (!mainActivityPath) {
+            throw new Error('MainActivity.java não encontrado em android/app/src/main/java');
+          }
+          const origMain = fs.readFileSync(mainActivityPath, 'utf8');
+          const pkgMatch = origMain.match(/^package\s+([^;]+);/m);
+          const pkgLine = pkgMatch ? pkgMatch[0] : 'package br.com.ledgerly.pro;';
+          const patchedMain = `${pkgLine}
+
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.view.View;
+          import androidx.core.graphics.Insets;
+          import androidx.core.view.ViewCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().getDecorView().setBackgroundColor(Color.parseColor("#070b14"));
+                  View contentView = findViewById(android.R.id.content);
+                  if (contentView != null) {
+                      ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
+                          Insets bars = windowInsets.getInsets(
+                              WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                          );
+                          v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                          return WindowInsetsCompat.CONSUMED;
+                      });
+                      ViewCompat.requestApplyInsets(contentView);
+                  }
+              }
+          }
+          `.replace(/^          /gm, '');
+          fs.writeFileSync(mainActivityPath, patchedMain, 'utf8');
+          console.log(`MainActivity.java atualizado com WindowInsets nativo: ${mainActivityPath}`);
           NODE
 
           if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
