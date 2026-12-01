@@ -7,7 +7,7 @@ import { PROV_TIPOS, autoHideTooltipPlugin, escapeSavedNoteText, formatMoney, fo
 import { refreshAllViews } from '../core/events.js';
 import { getSetting, persistSQLiteToIndexedDB, queryAll } from '../core/database.js';
 import { getConsolidatedPositions } from '../portfolio/positions.js';
-import { buildDividendCalendar } from './calendar.js';
+import { getJcpIrRate, truncB3Cents,  buildDividendCalendar } from './calendar.js';
 import { openConfirmDialog, pushOverlayHistoryStep, showToast, themeRgb } from '../ui/navigation.js';
 
 // =========================================================================
@@ -473,7 +473,7 @@ function renderDividendCalendarSection() {
           </div>
           ${item.imposto > 0 ? `
           <div class="flex items-baseline justify-between gap-2 py-1.5 text-[11px]">
-            <dt class="text-slate-400">Bruto / IR JCP (15%)</dt>
+            <dt class="text-slate-400">Bruto / IR JCP (${((item.irAliquota || 0.175) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)</dt>
             <dd class="font-mono text-slate-300 whitespace-nowrap">${formatMoney(item.valorBruto)} · −${formatMoney(item.imposto)}</dd>
           </div>` : ''}
         </dl>
@@ -497,7 +497,9 @@ export function provAutoTax() {
   if (!imp || imp.dataset.manual === '1') return;
   const bruto = parseMoneyField(document.getElementById('provBruto').value);
   const jcp = document.getElementById('provTipo').value === 'JCP';
-  imp.value = jcp && bruto > 0 ? (bruto * 0.15).toFixed(2).replace('.', ',') : '';
+  const data = document.getElementById('provData')?.value || '';
+  const rate = getJcpIrRate(data);
+  imp.value = jcp && bruto > 0 ? truncB3Cents(bruto * rate).toFixed(2).replace('.', ',') : '';
 }
 export function onProvTickerChange() {
   const t = document.getElementById('provTicker').value;

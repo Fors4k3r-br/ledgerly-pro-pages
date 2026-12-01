@@ -3,6 +3,23 @@
 
 import { isoToBR, toISODate } from '../core/utils.js';
 
+// Alíquota padrão de IR retido na fonte sobre JCP: 17,5% a partir de 2026 (15% até 2025).
+export function getJcpIrRate(paymentDateIso = '') {
+  const iso = String(paymentDateIso || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(iso) && iso < '2026-01-01') {
+    return 0.15;
+  }
+  return 0.175;
+}
+
+// Trunca valores monetários na 2ª casa decimal (padrão B3/escrituradores: despreza frações de centavo,
+// com tolerância 1e-9 para evitar erro de ponto flutuante IEEE 754 como 1.15 * 100 = 114.99999999999999).
+export function truncB3Cents(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n * 100 + 1e-9) / 100;
+}
+
 const UNDEFINED_PAYMENT_VALUES = new Set(['', '-', '\u2013', '\u2014', 'n/d', 'nd', 'a definir']);
 
 function normText(value) {
@@ -196,8 +213,9 @@ export function buildDividendCalendar({
         return;
       }
 
-      const valorBruto = Number((custody.quantidade * valorUnitario).toFixed(2));
-      const imposto = tipoCode === 'JCP' ? Number((valorBruto * 0.15).toFixed(2)) : 0;
+      const valorBruto = truncB3Cents(custody.quantidade * valorUnitario);
+      const irAliquota = tipoCode === 'JCP' ? getJcpIrRate(pagamentoIso || dataComIso) : 0;
+      const imposto = tipoCode === 'JCP' ? truncB3Cents(valorBruto * irAliquota) : 0;
       const valorLiquido = Number((valorBruto - imposto).toFixed(2));
       const qtdAtual = currentCustody.quantidade;
       const isSoldAfterCom = !isFutureCom && qtdAtual <= 1e-6;
@@ -215,6 +233,7 @@ export function buildDividendCalendar({
         isSoldAfterCom,
         corretoraId: custody.corretoraId,
         valorBruto,
+        irAliquota,
         imposto,
         valorLiquido,
         dataComIso,
