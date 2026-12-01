@@ -31,10 +31,12 @@
 
   <style>
 
-    /* Área segura compatível com Capacitor 8 (SystemBars --safe-area-inset-*) e PWA/iOS (env()). */
+    /* Área segura contada UMA vez, só com env(). No APK (Capacitor 8) o plugin SystemBars ou já devolve os
+       insets via env() (WebView 140+) ou reduz a própria WebView e zera o env(); somar também a variável
+       --safe-area-inset-* dele duplicava o espaço (barra inferior alta demais). No PWA nada muda. */
     :root {
-      --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
-      --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: min(env(safe-area-inset-bottom, 0px), 64px);
     }
     body > header {
       padding-top: calc(.875rem + var(--sat));
@@ -2055,6 +2057,7 @@
         <h2 class="text-base font-bold text-white">Ledgerly Pro</h2>
         <p id="aboutVersion" class="text-xs font-mono text-slate-300"></p>
         <p id="aboutUpdateStatus" class="text-xs text-slate-400"></p>
+        <p id="aboutLayoutDiag" class="hidden text-[10px] font-mono text-slate-500 break-words"></p>
         <div class="flex flex-wrap gap-2">
           <button type="button" id="aboutCheckBtn" data-click="checkForUpdate" class="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs">Verificar atualização</button>
           <button type="button" id="aboutApplyBtn" data-click="showUpdateDialog" class="hidden px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">Ver novidades e atualizar</button>

@@ -18,6 +18,7 @@ const CORE_SHELL = [
   "./src/js/security/local-vault.js",
   "./src/js/native/native-bridge.js",
   "./src/js/native/native-config.js",
+  "./src/js/native/oauth-bounce.js",
   "./src/js/reports/excel-export.js",
   "./src/js/reports/pdf-export.js",
   "./src/js/core/theme-init.js",
@@ -129,6 +130,8 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   // Checagem de versão feita pelo app (changelog.js?__ver=...): sempre vai à rede, nunca ao cache nem grava nele.
   if (url.searchParams.has('__ver')) return;
+  // Página de retorno do login Google (APK): nunca pode ser trocada pelo index.html do app nem vir do cache.
+  if (url.pathname.endsWith('/oauth-callback.html')) return;
 
   // Navegação: Cache-First atômico no mesmo CACHE_NAME dos scripts (evita HTML novo com JS antigo).
   if (request.mode === 'navigate') {

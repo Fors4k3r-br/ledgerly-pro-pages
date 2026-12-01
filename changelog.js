@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.80',
-  build: 104,
+  version: '1.4.81',
+  build: 105,
   entries: [
+    {
+      version: '1.4.81',
+      date: '2026-12-01',
+      notes: [
+        'APK: o login do Google voltava para o PWA no navegador e o app ficava travado. O service worker agora nunca intercepta a página de retorno (oauth-callback.html) e o app repassa o código ao APK por deep link mesmo se um service worker antigo entregar o PWA.',
+        'APK: barra inferior mais baixa. A área segura do Android passou a ser contada uma única vez (antes somava o espaço duas vezes). Em Configurações > Sobre aparece uma linha de diagnóstico da tela, só no APK. O PWA não muda.'
+      ]
+    },
     {
       version: '1.4.80',
       date: '2026-12-01',
