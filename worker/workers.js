@@ -6,6 +6,11 @@ const ALLOWED_ORIGINS = new Set([
   'capacitor://localhost',
 ]);
 
+const ALLOWED_REDIRECT_URIS = new Set([
+  'postmessage',
+  'https://fors4k3r-br.github.io/ledgerly-pro/oauth-callback.html',
+]);
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
@@ -26,11 +31,17 @@ export default {
 
     let body;
     try { body = await request.json(); } catch { return json({ error: 'invalid_json' }, 400); }
-    const { action, code, refresh_token } = body;
+    const { action, code, refresh_token, redirect_uri } = body;
 
     let params;
     if (action === 'exchange_code' && typeof code === 'string') {
-      params = { code, redirect_uri: env.REDIRECT_URI, grant_type: 'authorization_code' };
+      const requestedRedirect = typeof redirect_uri === 'string' && redirect_uri.trim()
+        ? redirect_uri.trim()
+        : (env.REDIRECT_URI || 'postmessage');
+      if (!ALLOWED_REDIRECT_URIS.has(requestedRedirect)) {
+        return json({ error: 'invalid_redirect_uri' }, 400);
+      }
+      params = { code, redirect_uri: requestedRedirect, grant_type: 'authorization_code' };
     } else if (action === 'refresh_token' && typeof refresh_token === 'string') {
       params = { refresh_token, grant_type: 'refresh_token' };
     } else {

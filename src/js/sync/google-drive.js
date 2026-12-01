@@ -4,6 +4,7 @@ import { deriveSyncKey, sha256Bytes, sealDb, openDb } from '../security/encrypti
 import { clearLocalVault, isLocalVaultActive, restoreLocalVault, suspendLocalVault, syncVaultBiometrics } from '../security/local-vault.js';
 import { SQL, db, setDb, dailyDb, setDailyDb, isAppExited } from '../core/state.js';
 import { bytesOf, hexOf } from '../core/utils.js';
+import { isNativeApp, nativeOpenExternalUrl, waitForOAuthDeepLink } from '../native/native-bridge.js';
 import { refreshAllViews, registerAfterPersistHandler, registerEmptyIdbRecoveryHandler, registerFreshInstallResetHandler } from '../core/events.js';
 import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase, waitForPendingPersist } from '../core/database.js';
 import { ledgerlyModal, openConfirmDialog, pushOverlayHistoryStep, renderThemeCard, showToast, switchTab } from '../ui/navigation.js';
@@ -11,6 +12,8 @@ import { ledgerlyModal, openConfirmDialog, pushOverlayHistoryStep, renderThemeCa
 // ===== SINCRONIZAÇÃO COM GOOGLE DRIVE =====
 const GOOGLE_CLIENT_ID = '708031911015-r1ujdi4nug06jsn2fldc26m51fvumamq.apps.googleusercontent.com';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+const OAUTH_CALLBACK_URI = 'https://fors4k3r-br.github.io/ledgerly-pro/oauth-callback.html';
+const APK_OAUTH_DEEP_LINK = 'br.com.ledgerly.pro://oauth2redirect';
 const SYNC_FILE = 'ledgerly_pair_v3.db.enc';
 const SYNC_LS = 'ledgerly_sync';
 let gToken = null, gTokenExp = 0, syncBusy = false, syncTimer = null, syncError = '', syncPending = true, conflictInfo = null, tapArmed = false, syncConflict = false, syncCloudMissing = false;
@@ -90,6 +93,57 @@ function requestAuthCode() {
     client.requestCode();
   });
 }
+
+function generateOAuthState() {
+  const bytes = new Uint8Array(16);
+  if (globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return hexOf(bytes);
+}
+
+async function requestAuthCodeViaCustomTab() {
+  const state = generateOAuthState();
+  const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  authUrl.searchParams.set('client_id', GOOGLE_CLIENT_ID);
+  authUrl.searchParams.set('redirect_uri', OAUTH_CALLBACK_URI);
+  authUrl.searchParams.set('response_type', 'code');
+  authUrl.searchParams.set('scope', DRIVE_SCOPE);
+  authUrl.searchParams.set('access_type', 'offline');
+  authUrl.searchParams.set('prompt', 'consent');
+  authUrl.searchParams.set('include_granted_scopes', 'true');
+  authUrl.searchParams.set('state', state);
+
+  const callbackPromise = waitForOAuthDeepLink(APK_OAUTH_DEEP_LINK);
+  const opened = await nativeOpenExternalUrl(authUrl.toString());
+  if (!opened) {
+    throw new Error('Não foi possível abrir o navegador para o login do Google.');
+  }
+
+  const callbackUrl = await callbackPromise;
+  const parsed = new URL(callbackUrl);
+  const errCode = parsed.searchParams.get('error');
+  if (errCode) {
+    const errDesc = parsed.searchParams.get('error_description') || errCode;
+    const x = new Error(errCode === 'access_denied' ? 'Login cancelado.' : errDesc);
+    x.cancelled = errCode === 'access_denied';
+    throw x;
+  }
+
+  const returnedState = parsed.searchParams.get('state');
+  if (!returnedState || returnedState !== state) {
+    throw new Error('Falha de validação de estado no retorno do login.');
+  }
+
+  const code = parsed.searchParams.get('code');
+  if (!code) {
+    throw new Error('Código de autorização não recebido do Google.');
+  }
+  return code;
+}
+
 export async function getToken(mode = 'interactive') {
   if (hasValidToken()) return gToken;
   const saved = await idbKv('get', 'refresh').catch(() => null);
@@ -101,8 +155,16 @@ export async function getToken(mode = 'interactive') {
     }
   }
   if (mode === 'silent') throw new Error('login_required');
-  await loadGIS();
-  const data = await authProxy({ action: 'exchange_code', code: await requestAuthCode(), redirect_uri: 'postmessage' });
+  let code;
+  let redirectUri = 'postmessage';
+  if (isNativeApp()) {
+    code = await requestAuthCodeViaCustomTab();
+    redirectUri = OAUTH_CALLBACK_URI;
+  } else {
+    await loadGIS();
+    code = await requestAuthCode();
+  }
+  const data = await authProxy({ action: 'exchange_code', code, redirect_uri: redirectUri });
   applyTokenResponse(data);
   if (data.refresh_token) await idbKv('put', 'refresh', data.refresh_token).catch(() => {});
   else showToast('O Google não liberou o acesso permanente: o login vale por 1 hora. Remova o app em myaccount.google.com/permissions e conecte de novo.', 'info');

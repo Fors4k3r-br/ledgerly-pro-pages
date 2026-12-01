@@ -167,15 +167,52 @@ function preserveFileExtension(inputName, defaultName) {
   return `${clean}${ext}`;
 }
 
+function attachNativeViewportFit(overlay, box) {
+  const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+  const sync = () => {
+    if (vv) {
+      overlay.style.top = `${vv.offsetTop}px`;
+      overlay.style.left = `${vv.offsetLeft}px`;
+      overlay.style.width = `${vv.width}px`;
+      overlay.style.height = `${vv.height}px`;
+      overlay.style.bottom = 'auto';
+      overlay.style.right = 'auto';
+      if (box) box.style.maxHeight = `${Math.max(200, Math.floor(vv.height - 32))}px`;
+    } else {
+      overlay.style.top = '';
+      overlay.style.left = '';
+      overlay.style.width = '';
+      overlay.style.height = '';
+      overlay.style.bottom = '';
+      overlay.style.right = '';
+      if (box) box.style.maxHeight = '85vh';
+    }
+  };
+  sync();
+  if (vv) {
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+  }
+  window.addEventListener('resize', sync);
+  return () => {
+    if (vv) {
+      vv.removeEventListener('resize', sync);
+      vv.removeEventListener('scroll', sync);
+    }
+    window.removeEventListener('resize', sync);
+  };
+}
+
 // Diálogo leve para permitir renomear o arquivo antes de salvar em Downloads/LedgerlyPro/ no APK.
 function promptNativeFileName(defaultName, dialogTitle = 'Salvar arquivo') {
   return new Promise(resolve => {
     const ov = document.createElement('div');
     ov.className = 'fixed inset-0 z-[200] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4';
     ov.setAttribute('data-modal-overlay', '1');
+    ov.dataset.ledgerlyModal = '1';
 
     const box = document.createElement('div');
-    box.className = 'w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-700 p-5 shadow-2xl space-y-3';
+    box.className = 'w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-700 p-5 shadow-2xl space-y-3';
 
     const titleEl = document.createElement('h3');
     titleEl.className = 'text-sm font-bold text-white';
@@ -191,11 +228,18 @@ function promptNativeFileName(defaultName, dialogTitle = 'Salvar arquivo') {
     inp.autocomplete = 'off';
     inp.spellcheck = false;
     inp.className = 'w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono outline-none focus:border-emerald-500';
+    inp.addEventListener('focus', () => {
+      setTimeout(() => {
+        try { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
+      }, 150);
+    });
 
     const row = document.createElement('div');
     row.className = 'flex items-center justify-end gap-2 pt-1';
 
+    let detachViewport = () => {};
     const finish = val => {
+      detachViewport();
       ov.remove();
       resolve(val);
     };
@@ -225,6 +269,7 @@ function promptNativeFileName(defaultName, dialogTitle = 'Salvar arquivo') {
     box.append(titleEl, hintEl, inp, row);
     ov.appendChild(box);
     document.body.appendChild(ov);
+    detachViewport = attachNativeViewportFit(ov, box);
 
     setTimeout(() => {
       inp.focus();
@@ -320,4 +365,89 @@ export async function downloadOrShareFile(data, fileName, mimeType = 'applicatio
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   return { native: false, cancelled: false };
+}
+
+// Abre URL externa no navegador do sistema (Chrome Custom Tabs no Android) para fluxos OAuth.
+export async function nativeOpenExternalUrl(url) {
+  if (!url) return false;
+  if (isNativeApp()) {
+    try {
+      const Browser = plugin('Browser');
+      if (Browser && typeof Browser.open === 'function') {
+        await Browser.open({ url });
+        return true;
+      }
+    } catch (err) {
+      console.warn('Browser.open nativo falhou, tentando fallback:', err);
+    }
+  }
+  try {
+    const win = window.open(url, '_blank', 'noopener,noreferrer');
+    return Boolean(win);
+  } catch (_) {
+    return false;
+  }
+}
+
+export async function nativeCloseExternalUrl() {
+  if (!isNativeApp()) return false;
+  try {
+    const Browser = plugin('Browser');
+    if (Browser && typeof Browser.close === 'function') {
+      await Browser.close();
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+// Aguarda o retorno de deep link (ex.: br.com.ledgerly.pro://oauth2redirect?code=...) via plugin App.
+export function waitForOAuthDeepLink(expectedPrefix = 'br.com.ledgerly.pro://oauth2redirect', timeoutMs = 180000) {
+  return new Promise((resolve, reject) => {
+    const App = plugin('App');
+    if (!isNativeApp() || !App || typeof App.addListener !== 'function') {
+      reject(new Error('Retorno nativo de autenticação indisponível neste ambiente.'));
+      return;
+    }
+
+    let settled = false;
+    let listenerHandle = null;
+    let timerId = null;
+
+    const cleanup = () => {
+      if (timerId) { clearTimeout(timerId); timerId = null; }
+      if (listenerHandle && typeof listenerHandle.remove === 'function') {
+        listenerHandle.remove().catch(() => {});
+        listenerHandle = null;
+      }
+    };
+
+    const finish = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn(val);
+    };
+
+    timerId = setTimeout(() => {
+      finish(reject, new Error('Tempo esgotado aguardando o retorno do login do Google.'));
+    }, timeoutMs);
+
+    Promise.resolve(
+      App.addListener('appUrlOpen', event => {
+        const rawUrl = String((event && event.url) || '').trim();
+        if (!rawUrl || !rawUrl.startsWith(expectedPrefix)) return;
+        nativeCloseExternalUrl().catch(() => {});
+        finish(resolve, rawUrl);
+      })
+    ).then(handle => {
+      if (settled && handle && typeof handle.remove === 'function') {
+        handle.remove().catch(() => {});
+      } else {
+        listenerHandle = handle;
+      }
+    }).catch(err => {
+      finish(reject, err || new Error('Falha ao escutar retorno do login.'));
+    });
+  });
 }

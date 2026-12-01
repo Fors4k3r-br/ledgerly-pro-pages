@@ -3,9 +3,23 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.75',
-  build: 99,
+  version: '1.4.77',
+  build: 101,
   entries: [
+    {
+      version: '1.4.77',
+      date: '2026-12-01',
+      notes: [
+        'Ajuste de teclado virtual (IME) no APK Android: inclusão de WindowInsetsCompat.Type.ime() no MainActivity.java e android:windowSoftInputMode="adjustResize" no AndroidManifest.xml para que modais de PIN, senha, formulários e o diálogo de renomear arquivos exportados fiquem sempre visíveis acima do teclado.'
+      ]
+    },
+    {
+      version: '1.4.76',
+      date: '2026-12-01',
+      notes: [
+        'Sincronização com Google Drive no APK via Chrome Custom Tabs e deep link (oauth-callback.html + br.com.ledgerly.pro://oauth2redirect), reutilizando o mesmo projeto/Client ID da PWA e o Cloudflare Worker atualizado com suporte a redirect_uri autorizado.'
+      ]
+    },
     {
       version: '1.4.75',
       date: '2026-12-01',
