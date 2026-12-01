@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.70',
-  build: 94,
+  version: '1.4.71',
+  build: 95,
   entries: [
+    {
+      version: '1.4.71',
+      date: '2026-12-01',
+      notes: [
+        'Correções nativas do APK Android (native-bridge.js, backup-restore.js, notes-manager.js e reports-view.js): biometria nativa corrigida para invocar internalAuthenticate sem cancelTitle junto a allowDeviceCredential (resolvendo o erro "Biometria não confirmada"); exportações de PDF, Excel, notas e backups (.lgp/.db) agora salvam diretamente em Documentos/LedgerlyPro/ em vez de abrir o menu de compartilhamento, exibindo o caminho salvo no aviso.',
+        'Workflow do APK (.github/workflows/android.yml): substituído setup-android@v3 pela aceitação direta de licenças via sdkmanager pré-instalado e adicionada geração automática dos ícones e splash nativos do Ledgerly Pro via @capacitor/assets.'
+      ]
+    },
     {
       version: '1.4.70',
       date: '2026-12-01',
