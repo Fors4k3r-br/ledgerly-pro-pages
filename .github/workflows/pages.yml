@@ -29,11 +29,16 @@ jobs:
         run: |
           rm -rf _site
           mkdir -p _site
-          cp index.html manifest.json oauth-callback.html changelog.js dividendos.json _site/
+          cp index.html manifest.json oauth-callback.html changelog.js dividendos.json service-worker.js _site/
           cp -r assets icons vendor _site/
           mkdir -p _site/src
           cp -r src/js _site/src/
           touch _site/.nojekyll
+
+          # Trava: sem o service-worker.js o PWA não registra nem atualiza.
+          for f in service-worker.js index.html manifest.json changelog.js oauth-callback.html; do
+            test -f "_site/$f" || { echo "ERRO: _site/$f não foi publicado"; exit 1; }
+          done
 
       - name: Configurar GitHub Pages
         uses: actions/configure-pages@v5
