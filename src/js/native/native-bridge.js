@@ -158,40 +158,123 @@ function sanitizeExportFileName(fileName) {
   return clean || 'arquivo';
 }
 
-// Salva o arquivo diretamente em Documentos/LedgerlyPro/ no Android (Scoped Storage, sem abrir Compartilhar).
-// Só recorre a CACHE + Share caso a gravação direta em DOCUMENTS falhe no aparelho.
-export async function nativeSaveOrShareFile(data, fileName, options = {}) {
+function preserveFileExtension(inputName, defaultName) {
+  const clean = sanitizeExportFileName(inputName);
+  const dotIdx = defaultName.lastIndexOf('.');
+  if (dotIdx <= 0) return clean;
+  const ext = defaultName.slice(dotIdx);
+  if (clean.toLowerCase().endsWith(ext.toLowerCase())) return clean;
+  return `${clean}${ext}`;
+}
+
+// Diálogo leve para permitir renomear o arquivo antes de salvar em Downloads/LedgerlyPro/ no APK.
+function promptNativeFileName(defaultName, dialogTitle = 'Salvar arquivo') {
+  return new Promise(resolve => {
+    const ov = document.createElement('div');
+    ov.className = 'fixed inset-0 z-[200] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4';
+    ov.setAttribute('data-modal-overlay', '1');
+
+    const box = document.createElement('div');
+    box.className = 'w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-700 p-5 shadow-2xl space-y-3';
+
+    const titleEl = document.createElement('h3');
+    titleEl.className = 'text-sm font-bold text-white';
+    titleEl.textContent = dialogTitle;
+
+    const hintEl = document.createElement('p');
+    hintEl.className = 'text-xs text-slate-400 leading-relaxed';
+    hintEl.textContent = 'O arquivo será salvo em Downloads/LedgerlyPro/. Você pode ajustar o nome abaixo:';
+
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.value = defaultName;
+    inp.autocomplete = 'off';
+    inp.spellcheck = false;
+    inp.className = 'w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono outline-none focus:border-emerald-500';
+
+    const row = document.createElement('div');
+    row.className = 'flex items-center justify-end gap-2 pt-1';
+
+    const finish = val => {
+      ov.remove();
+      resolve(val);
+    };
+
+    const btnCancel = document.createElement('button');
+    btnCancel.type = 'button';
+    btnCancel.className = 'px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition';
+    btnCancel.textContent = 'Cancelar';
+    btnCancel.addEventListener('click', () => finish(null));
+
+    const btnSave = document.createElement('button');
+    btnSave.type = 'button';
+    btnSave.className = 'px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition';
+    btnSave.textContent = 'Salvar';
+    btnSave.addEventListener('click', () => {
+      const chosen = (inp.value || '').trim();
+      finish(chosen ? preserveFileExtension(chosen, defaultName) : defaultName);
+    });
+
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); btnSave.click(); }
+      if (e.key === 'Escape') { e.preventDefault(); finish(null); }
+    });
+
+    ov._cancelModal = () => finish(null);
+    row.append(btnCancel, btnSave);
+    box.append(titleEl, hintEl, inp, row);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+
+    setTimeout(() => {
+      inp.focus();
+      const dot = defaultName.lastIndexOf('.');
+      if (dot > 0 && typeof inp.setSelectionRange === 'function') {
+        try { inp.setSelectionRange(0, dot); } catch (_) {}
+      }
+    }, 60);
+  });
+}
+
+// Salva o arquivo diretamente em Downloads/LedgerlyPro/ via MediaStore.Downloads (plugin nativo LedgerlyDownloads),
+// permitindo renomear antes de gravar. Só recorre a CACHE + Share se o plugin nativo não estiver disponível.
+export async function nativeSaveOrShareFile(data, fileName, mimeType = 'application/octet-stream', options = {}) {
   if (!isNativeApp()) return { handled: false, cancelled: false, savedPath: '' };
-  const Filesystem = plugin('Filesystem');
-  if (!Filesystem || typeof Filesystem.writeFile !== 'function') {
-    return { handled: false, cancelled: false, savedPath: '' };
+
+  const defaultSafeName = sanitizeExportFileName(fileName);
+  const chosenName = await promptNativeFileName(defaultSafeName, options.dialogTitle || 'Salvar arquivo');
+  if (!chosenName) {
+    return { handled: true, cancelled: true, savedPath: '' };
   }
 
-  const safeName = sanitizeExportFileName(fileName);
   const base64 = await toBase64Payload(data);
 
-  // 1. Gravação direta na pasta pública Documentos/LedgerlyPro/
-  try {
-    const relPath = `LedgerlyPro/${safeName}`;
-    await Filesystem.writeFile({
-      path: relPath,
-      data: base64,
-      directory: 'DOCUMENTS',
-      recursive: true
-    });
-    return { handled: true, cancelled: false, savedPath: `Documentos/${relPath}` };
-  } catch (docErr) {
-    console.warn('Falha ao salvar direto em Documentos/LedgerlyPro; usando fallback de compartilhamento:', docErr);
+  // 1. Gravação direta em Downloads/LedgerlyPro/ via MediaStore.Downloads (sem pedir permissão no Android 10+)
+  const LedgerlyDownloads = plugin('LedgerlyDownloads');
+  if (LedgerlyDownloads && typeof LedgerlyDownloads.saveToDownloads === 'function') {
+    try {
+      const saved = await LedgerlyDownloads.saveToDownloads({
+        fileName: chosenName,
+        data: base64,
+        mimeType: mimeType || 'application/octet-stream',
+        subDir: 'LedgerlyPro'
+      });
+      const savedPath = (saved && saved.savedPath) ? saved.savedPath : `Downloads/LedgerlyPro/${chosenName}`;
+      return { handled: true, cancelled: false, savedPath };
+    } catch (dlErr) {
+      console.warn('Falha ao salvar via MediaStore.Downloads; usando fallback de compartilhamento:', dlErr);
+    }
   }
 
   // 2. Fallback: grava em CACHE e abre o menu nativo de salvar/compartilhar
+  const Filesystem = plugin('Filesystem');
   const Share = plugin('Share');
-  if (!Share || typeof Share.share !== 'function') {
+  if (!Filesystem || typeof Filesystem.writeFile !== 'function' || !Share || typeof Share.share !== 'function') {
     return { handled: false, cancelled: false, savedPath: '' };
   }
 
   const written = await Filesystem.writeFile({
-    path: `exports/${safeName}`,
+    path: `exports/${chosenName}`,
     data: base64,
     directory: 'CACHE',
     recursive: true
@@ -202,7 +285,7 @@ export async function nativeSaveOrShareFile(data, fileName, options = {}) {
 
   try {
     await Share.share({
-      title: safeName,
+      title: chosenName,
       files: [uri],
       dialogTitle: options.dialogTitle || 'Salvar ou compartilhar arquivo'
     });
@@ -216,10 +299,10 @@ export async function nativeSaveOrShareFile(data, fileName, options = {}) {
   }
 }
 
-// Helper unificado de download: no APK Android salva direto em Documentos/LedgerlyPro/ (com fallback Share); no PWA usa Blob + <a download>.
+// Helper unificado de download: no APK Android salva direto em Downloads/LedgerlyPro/ (com opção de renomear); no PWA usa Blob + <a download>.
 export async function downloadOrShareFile(data, fileName, mimeType = 'application/octet-stream', options = {}) {
   if (isNativeApp()) {
-    const nativeResult = await nativeSaveOrShareFile(data, fileName, options);
+    const nativeResult = await nativeSaveOrShareFile(data, fileName, mimeType, options);
     if (nativeResult.handled) {
       return { native: true, cancelled: nativeResult.cancelled, savedPath: nativeResult.savedPath || '' };
     }
