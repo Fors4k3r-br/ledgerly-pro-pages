@@ -110,11 +110,18 @@ export async function nativeBiometricAuthenticate(reason = 'Confirme sua identid
   if (!isNativeApp()) return false;
   try {
     const Bio = plugin('BiometricAuthNative');
-    if (!Bio || typeof Bio.authenticate !== 'function') return false;
-    await Bio.checkBiometry(); // o plugin exige ao menos uma consulta antes de authenticate()
-    await Bio.authenticate({
+    const authFn = Bio && (
+      typeof Bio.internalAuthenticate === 'function'
+        ? Bio.internalAuthenticate.bind(Bio)
+        : (typeof Bio.authenticate === 'function' ? Bio.authenticate.bind(Bio) : null)
+    );
+    if (!authFn) return false;
+    if (typeof Bio.checkBiometry === 'function') {
+      await Bio.checkBiometry(); // o plugin exige ao menos uma consulta antes de autenticar
+    }
+    // No Android BiometricPrompt, cancelTitle (negative button) não pode ser enviado junto com allowDeviceCredential: true.
+    await authFn({
       reason,
-      cancelTitle: 'Cancelar',
       allowDeviceCredential: true,
       androidTitle: 'Ledgerly Pro',
       androidSubtitle: reason
@@ -151,18 +158,38 @@ function sanitizeExportFileName(fileName) {
   return clean || 'arquivo';
 }
 
-// Grava o arquivo no diretório de cache do app Android e abre o menu nativo de salvar/compartilhar.
-// Resolve o bloqueio de downloads blob: no Android WebView sem precisar de permissões de armazenamento.
+// Salva o arquivo diretamente em Documentos/LedgerlyPro/ no Android (Scoped Storage, sem abrir Compartilhar).
+// Só recorre a CACHE + Share caso a gravação direta em DOCUMENTS falhe no aparelho.
 export async function nativeSaveOrShareFile(data, fileName, options = {}) {
-  if (!isNativeApp()) return { handled: false, cancelled: false };
+  if (!isNativeApp()) return { handled: false, cancelled: false, savedPath: '' };
   const Filesystem = plugin('Filesystem');
-  const Share = plugin('Share');
-  if (!Filesystem || typeof Filesystem.writeFile !== 'function' || !Share || typeof Share.share !== 'function') {
-    return { handled: false, cancelled: false };
+  if (!Filesystem || typeof Filesystem.writeFile !== 'function') {
+    return { handled: false, cancelled: false, savedPath: '' };
   }
 
   const safeName = sanitizeExportFileName(fileName);
   const base64 = await toBase64Payload(data);
+
+  // 1. Gravação direta na pasta pública Documentos/LedgerlyPro/
+  try {
+    const relPath = `LedgerlyPro/${safeName}`;
+    await Filesystem.writeFile({
+      path: relPath,
+      data: base64,
+      directory: 'DOCUMENTS',
+      recursive: true
+    });
+    return { handled: true, cancelled: false, savedPath: `Documentos/${relPath}` };
+  } catch (docErr) {
+    console.warn('Falha ao salvar direto em Documentos/LedgerlyPro; usando fallback de compartilhamento:', docErr);
+  }
+
+  // 2. Fallback: grava em CACHE e abre o menu nativo de salvar/compartilhar
+  const Share = plugin('Share');
+  if (!Share || typeof Share.share !== 'function') {
+    return { handled: false, cancelled: false, savedPath: '' };
+  }
+
   const written = await Filesystem.writeFile({
     path: `exports/${safeName}`,
     data: base64,
@@ -179,22 +206,22 @@ export async function nativeSaveOrShareFile(data, fileName, options = {}) {
       files: [uri],
       dialogTitle: options.dialogTitle || 'Salvar ou compartilhar arquivo'
     });
-    return { handled: true, cancelled: false };
+    return { handled: true, cancelled: false, savedPath: '' };
   } catch (err) {
     const msg = String(err && (err.message || err) || '').toLowerCase();
     if (msg.includes('cancel') || msg.includes('abort')) {
-      return { handled: true, cancelled: true };
+      return { handled: true, cancelled: true, savedPath: '' };
     }
     throw err;
   }
 }
 
-// Helper unificado de download: no APK Android usa Filesystem + Share nativos; no PWA usa Blob + <a download>.
+// Helper unificado de download: no APK Android salva direto em Documentos/LedgerlyPro/ (com fallback Share); no PWA usa Blob + <a download>.
 export async function downloadOrShareFile(data, fileName, mimeType = 'application/octet-stream', options = {}) {
   if (isNativeApp()) {
     const nativeResult = await nativeSaveOrShareFile(data, fileName, options);
     if (nativeResult.handled) {
-      return { native: true, cancelled: nativeResult.cancelled };
+      return { native: true, cancelled: nativeResult.cancelled, savedPath: nativeResult.savedPath || '' };
     }
   }
 
