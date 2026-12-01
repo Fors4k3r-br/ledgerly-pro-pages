@@ -60,6 +60,11 @@
 
       const qs = outParams.toString();
       const deepLink = 'br.com.ledgerly.pro://oauth2redirect' + (qs ? '?' + qs : '');
+      const intentUrl =
+        'intent://oauth2redirect' +
+        (qs ? '?' + qs : '') +
+        '#Intent;scheme=br.com.ledgerly.pro;package=br.com.ledgerly.pro;end';
+
       const btn = document.getElementById('openAppBtn');
       const title = document.getElementById('title');
       const msg = document.getElementById('msg');
@@ -71,10 +76,16 @@
         if (msg) msg.textContent = outParams.get('error_description') || outParams.get('error') || 'Retornando ao app...';
       }
 
+      // Chrome no Android costuma abrir custom schemes (br.com.ledgerly.pro://) de forma mais confiável via intent://
+      const isAndroid = /android/i.test(navigator.userAgent || '');
+      const targetUrl = isAndroid ? intentUrl : deepLink;
+
       try {
-        window.location.replace(deepLink);
+        window.location.replace(targetUrl);
       } catch (_) {
-        window.location.href = deepLink;
+        try {
+          window.location.href = deepLink;
+        } catch (_) {}
       }
     })();
   </script>

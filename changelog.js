@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.77',
-  build: 101,
+  version: '1.4.78',
+  build: 102,
   entries: [
+    {
+      version: '1.4.78',
+      date: '2026-12-01',
+      notes: [
+        'Publicação automática no GitHub Pages (.github/workflows/pages.yml) incluindo oauth-callback.html em /ledgerly-pro/oauth-callback.html, retorno via intent:// no Android e posicionamento do intent-filter OAuth dentro da <activity> principal no AndroidManifest.xml.'
+      ]
+    },
     {
       version: '1.4.77',
       date: '2026-12-01',
