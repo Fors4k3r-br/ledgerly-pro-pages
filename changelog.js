@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.71',
-  build: 95,
+  version: '1.4.72',
+  build: 96,
   entries: [
+    {
+      version: '1.4.72',
+      date: '2026-12-01',
+      notes: [
+        'Ajuste da barra de status no APK Android (capacitor.config.json e .github/workflows/android.yml): desativado o modo CSS edge-to-edge do SystemBars e aplicado padding nativo por WindowInsets na MainActivity (com fundo #070b14), garantindo que o cabeçalho do app fique sempre abaixo da barra de status do celular como no PWA.',
+        'Correção da geração de ícones nativos do APK (.github/workflows/android.yml): geração prévia em 1024x1024 (ícone + foreground + background) e 2732x2732 (splash) via sharp, passando --assetPath resources para o @capacitor/assets com verificação automática de substituição dos arquivos em mipmap-*.'
+      ]
+    },
     {
       version: '1.4.71',
       date: '2026-12-01',
