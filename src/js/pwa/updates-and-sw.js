@@ -9,6 +9,8 @@ import { ledgerlyModal, showToast, toggleSideMenu } from '../ui/navigation.js';
 const APP_INFO = globalThis.LEDGERLY_CHANGELOG || { version: '0.0.0', build: 0, entries: [] };
 const SEEN_VERSION_KEY = 'ledgerly_seen_version';
 let pendingWorker = null;
+let forcedRemote = null;      // versão nova publicada que o service worker não entregou (atualização forçada)
+let lastRemoteCheck = 0;
 function cmpVer(a, b) {
   const p = s => String(s || '0').split('.').map(n => parseInt(n, 10) || 0), x = p(a), y = p(b);
   for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? 1 : -1; }
@@ -41,17 +43,33 @@ function setPendingUpdate(worker) {
   if (btn) btn.onclick = () => showUpdateDialog();
   renderAbout();
 }
+// Recarrega do zero: remove service worker e caches do app (os dados locais não são tocados).
+async function hardRefreshApp() {
+  try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); } catch (_) {}
+  try {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k.startsWith('ledgerly-pwa-') || k.startsWith('investsql-pwa-')).map(k => caches.delete(k)));
+  } catch (_) {}
+  location.reload();
+}
 export async function showUpdateDialog() {
-  if (!pendingWorker) return;
-  const info = await askWorkerInfo(pendingWorker);
-  const entries = info ? newerEntries(info.entries, APP_INFO.version) : [];
-  const newV = info && info.version;
+  if (!pendingWorker && !forcedRemote) return;
+  let entries, newV;
+  if (pendingWorker) {
+    const info = await askWorkerInfo(pendingWorker);
+    entries = info ? newerEntries(info.entries, APP_INFO.version) : [];
+    newV = info && info.version;
+  } else {
+    entries = newerEntries(forcedRemote.entries, APP_INFO.version);
+    newV = forcedRemote.version;
+  }
   const r = await ledgerlyModal({ title: newV ? `Nova versão ${newV}` : 'Nova versão disponível',
     message: entries.length ? changelogText(entries) : 'Há uma nova versão disponível com melhorias e correções.',
     buttons: [{ label: 'Atualizar agora', value: 'now', primary: true }, { label: 'Depois', value: 'later' }] });
   if (r.value === 'now') {
     try { if (newV) localStorage.setItem(SEEN_VERSION_KEY, newV); } catch (_) {}   // já leu as novidades: não repete após reiniciar
-    pendingWorker.postMessage({ type: 'SKIP_WAITING' });
+    if (pendingWorker) pendingWorker.postMessage({ type: 'SKIP_WAITING' });
+    else await hardRefreshApp();
   } else { const b = document.getElementById('updateBanner'); if (b) b.classList.add('hidden'); }
 }
 // Primeira abertura depois de uma atualização: mostra "O que há de novo" uma única vez
@@ -148,37 +166,81 @@ async function checkForNativeApkUpdate() {
   }
 }
 
+function offerForcedUpdate() {
+  const banner = document.getElementById('updateBanner'), btn = document.getElementById('updateBtn');
+  if (banner) banner.classList.remove('hidden');
+  if (btn) btn.onclick = () => showUpdateDialog();
+  renderAbout();
+}
+// Confere no servidor (ignorando service worker e cache) se há build mais novo publicado.
+// Funciona mesmo se o registro do service worker falhou. Retorna 'newer' | 'same' | 'error' | 'skip'.
+async function checkRemoteVersion(force = false) {
+  if (isNativeApp() || !navigator.onLine) return 'error';
+  const now = Date.now();
+  if (!force && now - lastRemoteCheck < 5 * 60000) return 'skip';
+  lastRemoteCheck = now;
+  let remote = null;
+  try {
+    const resp = await fetch(`./changelog.js?__ver=${Math.floor(now / 300000)}`, { cache: 'no-store' });
+    if (!resp.ok) return 'error';
+    remote = parseRemoteChangelogJs(await resp.text());
+  } catch (_) { return 'error'; }
+  if (!remote) return 'error';
+  const isNewer = remote.build > (Number(APP_INFO.build) || 0) || cmpVer(remote.version, APP_INFO.version) > 0;
+  if (!isNewer) return 'same';
+  if (pendingWorker) return 'newer';
+  const reg = window.__swReg;
+  if (reg) {
+    try { await reg.update(); } catch (_) {}
+    await new Promise(r => setTimeout(r, 2500));
+    if (pendingWorker || reg.waiting) { if (!pendingWorker) setPendingUpdate(reg.waiting); return 'newer'; }
+    if (reg.installing) return 'newer';   // o aviso aparece quando terminar de instalar (updatefound)
+  }
+  // O service worker não trouxe a versão nova: oferece atualização forçada (limpa o cache e recarrega).
+  forcedRemote = remote;
+  offerForcedUpdate();
+  return 'newer';
+}
 export async function checkForUpdate() {
   if (isNativeApp()) {
     await checkForNativeApkUpdate();
     return;
   }
-  const reg = window.__swReg;
-  if (!reg) { showToast('Atualizações automáticas não estão disponíveis neste navegador.', 'info'); return; }
   if (!navigator.onLine) { showToast('Sem internet para verificar atualizações.', 'info'); return; }
-  try {
-    await reg.update();
-  } catch (err) {
-    console.warn('Falha ao verificar atualização do SW:', err);
-    showToast('Não foi possível verificar agora.', 'error');
+  let reg = window.__swReg;
+  if (!reg && 'serviceWorker' in navigator) {
+    try {
+      reg = await navigator.serviceWorker.getRegistration('./')
+        || await navigator.serviceWorker.register('./service-worker.js', { scope: './', updateViaCache: 'none' });
+      window.__swReg = reg;
+    } catch (err) { window.__swRegError = err; }
+  }
+  if (reg) {
+    try { await reg.update(); } catch (_) {}
+    await new Promise(r => setTimeout(r, 1500));
+    if (pendingWorker || reg.waiting) { if (!pendingWorker) setPendingUpdate(reg.waiting); showUpdateDialog(); return; }
+    if (reg.installing) { showToast('Baixando a nova versão… tente novamente em instantes.', 'info'); return; }
+  }
+  const r = await checkRemoteVersion(true);
+  if (r === 'newer') {
+    if (pendingWorker || forcedRemote) showUpdateDialog();
+    else showToast('Baixando a nova versão… tente novamente em instantes.', 'info');
     return;
   }
-  await new Promise(r => setTimeout(r, 1500));
-  if (pendingWorker || reg.waiting) { if (!pendingWorker) setPendingUpdate(reg.waiting); showUpdateDialog(); }
-  else if (reg.installing) showToast('Baixando a nova versão… tente novamente em instantes.', 'info');
-  else showToast(`Você já está na versão mais recente (${APP_INFO.version}).`, 'success');
+  if (r === 'error') { showToast('Não foi possível verificar agora.', 'error'); return; }
+  showToast(`Você já está na versão mais recente (${APP_INFO.version}).`, 'success');
 }
 function renderAbout() {
   const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
   set('appVersionLabel', `${APP_INFO.version} (build ${APP_INFO.build})`);
   set('aboutVersion', `Versão ${APP_INFO.version} · build ${APP_INFO.build}`);
-  set('aboutSummaryText', pendingWorker ? 'Nova versão disponível' : 'Novidades e atualizações');
+  set('aboutSummaryText', (pendingWorker || forcedRemote) ? 'Nova versão disponível' : 'Novidades e atualizações');
   const defaultStatus = isNativeApp()
     ? 'Toque em “Verificar atualização” para checar se há um APK mais novo.'
     : 'Toque em “Verificar atualização” para procurar novidades.';
-  set('aboutUpdateStatus', pendingWorker ? 'Há uma nova versão pronta para instalar.' : defaultStatus);
-  const dot = document.getElementById('updateDot'); if (dot) dot.classList.toggle('hidden', !pendingWorker);
-  const ab = document.getElementById('aboutApplyBtn'); if (ab) ab.classList.toggle('hidden', !pendingWorker);
+  set('aboutUpdateStatus', (pendingWorker || forcedRemote) ? 'Há uma nova versão pronta para instalar.' : defaultStatus);
+  const dot = document.getElementById('updateDot'); if (dot) dot.classList.toggle('hidden', !(pendingWorker || forcedRemote));
+  const ab = document.getElementById('aboutApplyBtn'); if (ab) ab.classList.toggle('hidden', !(pendingWorker || forcedRemote));
   const list = document.getElementById('aboutChangelog');
   if (list) {
     list.textContent = '';
@@ -204,6 +266,7 @@ document.addEventListener('DOMContentLoaded', () => {
 if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', async () => {
     try {
+      // updateViaCache:'none' faz o navegador ignorar o cache HTTP (Pages usa max-age=600) ao buscar o SW e o changelog.js.
       const reg = await navigator.serviceWorker.register('./service-worker.js', { scope: './', updateViaCache: 'none' });
       window.__swReg = reg;
       const offer = worker => setPendingUpdate(worker);
@@ -219,7 +282,15 @@ if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNat
         if (!reloading) { reloading = true; location.reload(); }
       });
       setInterval(() => reg.update().catch(() => {}), 3600000);
-    } catch (error) { console.error('Falha ao registrar Service Worker:', error); }
+      // Checa ao abrir, ao voltar do segundo plano e ao recuperar a internet (PWA instalado quase não recarrega sozinho).
+      checkRemoteVersion(true);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkRemoteVersion(); });
+      window.addEventListener('online', () => checkRemoteVersion(true));
+    } catch (error) {
+      window.__swRegError = error; console.error('Falha ao registrar Service Worker:', error);
+      checkRemoteVersion(true);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkRemoteVersion(); });
+    }
   });
 }
 
