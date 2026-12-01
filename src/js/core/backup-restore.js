@@ -73,7 +73,9 @@ export async function downloadLocalSQLiteBackup(options = {}) {
     const dl = await triggerBlobDownload(blob, fileName, { dialogTitle: 'Salvar backup do Ledgerly Pro' });
     if (!dl || !dl.cancelled) {
       showToast(
-        encrypted ? `Backup protegido por senha (${fileName}) exportado!` : `Backup do banco de dados (${fileName}) exportado!`,
+        dl && dl.savedPath
+          ? `Backup salvo em ${dl.savedPath}`
+          : (encrypted ? `Backup protegido por senha (${fileName}) exportado!` : `Backup do banco de dados (${fileName}) exportado!`),
         'success'
       );
     }
@@ -100,7 +102,7 @@ export async function downloadIndividualSQLiteDatabase(which) {
     const fileName = `ledgerly_${which}_${stamp}.db`;
     const dl = await triggerBlobDownload(new Blob([bytes], { type: 'application/vnd.sqlite3' }), fileName, { dialogTitle: 'Salvar banco SQLite' });
     if (!dl || !dl.cancelled) {
-      showToast(`${fileName} exportado para consulta.`, 'success');
+      showToast(dl && dl.savedPath ? `Salvo em ${dl.savedPath}` : `${fileName} exportado para consulta.`, 'success');
     }
   } catch (error) {
     console.error('Falha ao exportar banco SQLite individual:', error);
