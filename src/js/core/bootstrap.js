@@ -54,9 +54,6 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   if (isNativeApp()) {
     nativeSetSystemBarStyle(document.documentElement.getAttribute('data-theme') || 'default');
-    // O seletor de pasta (webkitdirectory) não é suportado pelo Android WebView; mantém seleção múltipla de PDFs.
-    const dirBtn = document.getElementById('btnImportPdfDir');
-    if (dirBtn) dirBtn.classList.add('hidden');
   }
 
   // Inicializa o array controlado de histórico e a guarda do botão Voltar
