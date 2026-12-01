@@ -147,7 +147,7 @@ jobs:
             '        </intent-filter>'
           ].join('\n');
           if (!manifest.includes('android:scheme="br.com.ledgerly.pro"')) {
-            manifest = manifest.replace(/(<activity\b[^>]*>)/, `$1\n${oauthIntentFilter}`);
+            manifest = manifest.replace(/<\/activity>/, `${oauthIntentFilter}\n      </activity>`);
           }
           fs.writeFileSync(manifestPath, manifest, 'utf8');
           console.log('AndroidManifest.xml: allowBackup=false, adjustResize e deep link OAuth configurados.');
