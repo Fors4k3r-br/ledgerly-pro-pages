@@ -451,3 +451,20 @@ export function waitForOAuthDeepLink(expectedPrefix = 'br.com.ledgerly.pro://oau
     });
   });
 }
+
+// Texto de diagnóstico da área segura (aparece em Configurações > Sobre, só no APK).
+export function nativeLayoutDiagnostics() {
+  if (!isNativeApp()) return '';
+  try {
+    const probe = value => {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;pointer-events:none;visibility:hidden;height:' + value + ';';
+      document.body.appendChild(d);
+      const h = d.getBoundingClientRect().height;
+      d.remove();
+      return Math.round(h);
+    };
+    const plugin = getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-bottom').trim() || '-';
+    return `Tela: env topo ${probe('env(safe-area-inset-top, 0px)')} / base ${probe('env(safe-area-inset-bottom, 0px)')} px · plugin base ${plugin} · usado base ${probe('var(--sab)')} px · janela ${window.innerWidth}×${window.innerHeight}`;
+  } catch (_) { return ''; }
+}
