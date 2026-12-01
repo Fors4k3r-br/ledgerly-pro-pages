@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.79',
-  build: 103,
+  version: '1.4.80',
+  build: 104,
   entries: [
+    {
+      version: '1.4.80',
+      date: '2026-12-01',
+      notes: [
+        'Registro do Service Worker configurado com updateViaCache: \'none\' em updates-and-sw.js para evitar que o navegador reutilize service-worker.js antigo do cache HTTP ao verificar atualizações.'
+      ]
+    },
     {
       version: '1.4.79',
       date: '2026-12-01',
