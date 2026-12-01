@@ -741,7 +741,10 @@ export function changeSavedNotesPage(delta) {
 function base64ToBytes(b64) { const bin = atob(b64); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
 async function downloadPdfBytes(bytes, name) {
   try {
-    await downloadOrShareFile(bytes, name || 'nota-de-corretagem.pdf', 'application/pdf', { dialogTitle: 'Salvar nota de corretagem (PDF)' });
+    const dl = await downloadOrShareFile(bytes, name || 'nota-de-corretagem.pdf', 'application/pdf', { dialogTitle: 'Salvar nota de corretagem (PDF)' });
+    if (dl && dl.savedPath) {
+      showToast(`PDF salvo em ${dl.savedPath}`, 'success');
+    }
   } catch (err) {
     console.error('Falha ao baixar/compartilhar PDF:', err);
     showToast('Não foi possível exportar o PDF da nota.', 'error');
