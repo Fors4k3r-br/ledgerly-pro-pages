@@ -55,6 +55,19 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Gerar ícones e tela de abertura nativos do Ledgerly Pro
+        run: |
+          mkdir -p resources
+          cp icons/icon-512.png resources/icon-only.png
+          cp icons/icon-512-maskable.png resources/icon-foreground.png
+          cp icons/icon-512.png resources/splash.png
+          cp icons/icon-512.png resources/splash-dark.png
+          npx --yes @capacitor/assets generate --android \
+            --iconBackgroundColor '#070b14' \
+            --iconBackgroundColorDark '#070b14' \
+            --splashBackgroundColor '#070b14' \
+            --splashBackgroundColorDark '#070b14'
+
       - name: Sincronizar versão (changelog.js), allowBackup=false e assinatura
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
