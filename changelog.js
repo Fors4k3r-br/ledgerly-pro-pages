@@ -3,9 +3,23 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.73',
-  build: 97,
+  version: '1.4.75',
+  build: 99,
   entries: [
+    {
+      version: '1.4.75',
+      date: '2026-12-01',
+      notes: [
+        'Truncamento de proventos no padrão B3/escrituradores (calendar.js e proventos.js): adicionado truncB3Cents() para desprezar frações de centavo (a partir da 3ª casa decimal) no cálculo do valor bruto e do IR sobre JCP, alinhando o valor líquido estimado ao valor efetivamente creditado pela B3 (ex.: BBDC4 100 × 0,018975 → Bruto R$ 1,89, IR 17,5% R$ 0,33, Líquido R$ 1,56).'
+      ]
+    },
+    {
+      version: '1.4.74',
+      date: '2026-12-01',
+      notes: [
+        'Ajuste da alíquota de IR sobre JCP (calendar.js, proventos.js e index.html): atualizada para 17,5% nos pagamentos a partir de 2026 (mantendo 15% para lançamentos históricos até 2025), tanto na agenda de proventos previstos quanto na sugestão automática do formulário de lançamento.'
+      ]
+    },
     {
       version: '1.4.73',
       date: '2026-12-01',

@@ -1197,13 +1197,13 @@
               <option value="DIV">Dividendos</option><option value="JCP">JCP</option><option value="REND">Rendimentos (FII/ETF)</option><option value="AMORT">Amortização</option><option value="OUTRO">Outros</option>
             </select></div>
           <div class="col-span-2"><label for="provCorretora" class="block text-[11px] font-semibold text-slate-300 mb-1">Corretora</label><select id="provCorretora" data-change="onProvCorretoraChange" class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"><option value="">Não informada</option></select></div>
-          <div><label for="provData" class="block text-[11px] font-semibold text-slate-300 mb-1">Data do pagamento *</label><input id="provData" type="date" required class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" /></div>
+          <div><label for="provData" class="block text-[11px] font-semibold text-slate-300 mb-1">Data do pagamento *</label><input id="provData" type="date" data-change="provAutoTax" required class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" /></div>
           <div><label for="provQtd" class="block text-[11px] font-semibold text-slate-300 mb-1">Quantidade (opcional)</label><input id="provQtd" type="text" inputmode="decimal" placeholder="Cotas na data" class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none font-mono" /></div>
           <div><label for="provBruto" class="block text-[11px] font-semibold text-slate-300 mb-1">Valor bruto (R$) *</label><input id="provBruto" type="text" inputmode="decimal" required data-input="provAutoTax" placeholder="0,00" class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none font-mono" /></div>
           <div><label for="provImposto" class="block text-[11px] font-semibold text-slate-300 mb-1">IR retido (R$)</label><input id="provImposto" type="text" inputmode="decimal" data-input="markManual" placeholder="0,00" class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none font-mono" /></div>
         </div>
         <div><label for="provObs" class="block text-[11px] font-semibold text-slate-300 mb-1">Observação</label><input id="provObs" type="text" maxlength="120" class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" /></div>
-        <p class="text-[11px] text-slate-500">JCP: o IR de 15% é sugerido automaticamente; você pode ajustar.</p>
+        <p class="text-[11px] text-slate-500">JCP: o IR de 17,5% (15% até 2025) é sugerido automaticamente; você pode ajustar.</p>
         <button type="submit" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition">Salvar provento</button>
       </form>
       </div>
