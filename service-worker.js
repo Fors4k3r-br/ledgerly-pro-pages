@@ -127,6 +127,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   // Não intercepta APIs (brapi) nem outros domínios; dados pessoais ficam só no navegador.
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Checagem de versão feita pelo app (changelog.js?__ver=...): sempre vai à rede, nunca ao cache nem grava nele.
+  if (url.searchParams.has('__ver')) return;
 
   // Navegação: Cache-First atômico no mesmo CACHE_NAME dos scripts (evita HTML novo com JS antigo).
   if (request.mode === 'navigate') {

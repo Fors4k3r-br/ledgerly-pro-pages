@@ -10,7 +10,7 @@ globalThis.LEDGERLY_CHANGELOG = {
       version: '1.4.80',
       date: '2026-12-01',
       notes: [
-        'Registro do Service Worker configurado com updateViaCache: \'none\' em updates-and-sw.js para evitar que o navegador reutilize service-worker.js antigo do cache HTTP ao verificar atualizações.'
+        'Correção do PWA que não enxergava versões novas: o workflow do GitHub Pages não publicava o service-worker.js (agora publica, com trava que falha o deploy se faltar) e o registro ignora o cache HTTP. O app também passa a conferir o servidor ao abrir, ao voltar do segundo plano e ao recuperar a internet; se o service worker não trouxer a versão nova, aparece o aviso Atualizar, que limpa o cache do app e recarrega (seus dados são mantidos).'
       ]
     },
     {
