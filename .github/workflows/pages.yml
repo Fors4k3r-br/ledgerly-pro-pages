@@ -1,12 +1,20 @@
 name: Publicar GitHub Pages
 
 on:
-  push:
-    branches:
-      - main
+  # Disparo por push desativado para não publicar automaticamente em qualquer commit.
+  # Se no futuro quiser reativar apenas quando o changelog mudar na main, descomente abaixo:
+  #push:
+    #branches:
+    #  - main
+    #paths:
+    #  - "changelog.js"
+
+  # Publica automaticamente quando o workflow de dividendos concluir.
   workflow_run:
     workflows: ["Atualizar Dividendos (Java)"]
     types: [completed]
+
+  # Permite disparar a publicação manualmente pela aba Actions no GitHub.
   workflow_dispatch:
 
 permissions:
