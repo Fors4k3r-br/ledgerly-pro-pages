@@ -34,6 +34,7 @@
     /* Área segura contada UMA vez, só com env(). No APK (Capacitor 8) o plugin SystemBars ou já devolve os
        insets via env() (WebView 140+) ou reduz a própria WebView e zera o env(); somar também a variável
        --safe-area-inset-* dele duplicava o espaço (barra inferior alta demais). No PWA nada muda. */
+    *, *::before, *::after { box-sizing: border-box; }
     :root {
       --sat: env(safe-area-inset-top, 0px);
       --sab: min(env(safe-area-inset-bottom, 0px), 64px);
@@ -91,11 +92,18 @@
     .sheet-handle-wrap { display:flex; justify-content:center; padding:.65rem 0 .8rem; flex:none; }
     .sheet-handle { width:3.6rem; height:.32rem; border-radius:999px; background:rgb(148 163 184 / .65); }
     .bottom-navigation {
-      position:fixed; left:0; right:0; bottom:0; width:100%; z-index:80;
+      position:fixed; left:0; right:0; bottom:0; width:100%; max-width:100vw; z-index:80;
+      box-sizing:border-box;
       display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
       padding:.45rem .5rem calc(.45rem + var(--sab));
       min-height:4.65rem; background:rgb(var(--s-950) / .98);
       border-top:1px solid rgb(var(--s-700) / .72);
+      transform:translateY(var(--bottom-nav-kb-offset, 0px));
+      transition:transform .16s ease, opacity .14s ease;
+    }
+    .bottom-navigation.kb-hidden {
+      opacity:0;
+      pointer-events:none;
     }
     /* Reserva espaço real no contêiner rolável para a barra fixa e a área segura. */
     #appScroll > main { padding-bottom:calc(6rem + var(--sab)); }
@@ -116,7 +124,7 @@
       .bottom-nav-item { transition:color .18s,background .18s,transform .12s; }
       .bottom-nav-item:hover { background:rgb(var(--s-800) / .45); }
     }
-    @media (min-width:768px) { .bottom-navigation { left:50%; right:auto; width:min(100%,48rem); transform:translateX(-50%); border-left:1px solid rgb(51 65 85 / .45); border-right:1px solid rgb(51 65 85 / .45); } }
+    @media (min-width:768px) { .bottom-navigation { left:50%; right:auto; width:min(100%,48rem); transform:translateX(-50%) translateY(var(--bottom-nav-kb-offset, 0px)); border-left:1px solid rgb(51 65 85 / .45); border-right:1px solid rgb(51 65 85 / .45); } }
     @media (prefers-reduced-motion: reduce) { #sideMenu, .bottom-nav-item { transition-duration:.01ms; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
     :focus-visible { outline: 2px solid #34d399; outline-offset: 2px; }

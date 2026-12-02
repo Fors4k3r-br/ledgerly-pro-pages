@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.82',
-  build: 106,
+  version: '1.4.83',
+  build: 107,
   entries: [
+    {
+      version: '1.4.83',
+      date: '2026-12-02',
+      notes: [
+        'PWA e APK: a barra inferior de navegação agora permanece sempre fixa na base e fica oculta por baixo do teclado virtual ao abrir um campo de texto, sem subir nem cobrir a tela, mantendo a rolagem automática para deixar o campo ativo visível.',
+        'APK: corrigida a largura extra da barra inferior (ajuste de box-sizing e contenção à largura da janela).'
+      ]
+    },
     {
       version: '1.4.82',
       date: '2026-12-01',
