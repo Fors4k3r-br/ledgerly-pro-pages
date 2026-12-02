@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.83',
-  build: 107,
+  version: '1.4.84',
+  build: 108,
   entries: [
+    {
+      version: '1.4.84',
+      date: '2026-12-02',
+      notes: [
+        'APK: eliminada a margem/faixa extra da barra inferior e do topo ao marcar o ambiente nativo (html.native-app) e zerar --sat/--sab na WebView, evitando somar duas vezes os insets já aplicados pelo MainActivity.java, além de travar a largura em 100% sem transbordo horizontal. No PWA nada muda.'
+      ]
+    },
     {
       version: '1.4.83',
       date: '2026-12-02',

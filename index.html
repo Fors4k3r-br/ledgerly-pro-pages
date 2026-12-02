@@ -39,6 +39,10 @@
       --sat: env(safe-area-inset-top, 0px);
       --sab: min(env(safe-area-inset-bottom, 0px), 64px);
     }
+    html.native-app {
+      --sat: 0px;
+      --sab: 0px;
+    }
     body > header {
       padding-top: calc(.875rem + var(--sat));
     }
@@ -92,7 +96,7 @@
     .sheet-handle-wrap { display:flex; justify-content:center; padding:.65rem 0 .8rem; flex:none; }
     .sheet-handle { width:3.6rem; height:.32rem; border-radius:999px; background:rgb(148 163 184 / .65); }
     .bottom-navigation {
-      position:fixed; left:0; right:0; bottom:0; width:100%; max-width:100vw; z-index:80;
+      position:fixed; left:0; right:0; bottom:0; width:100%; max-width:100%; z-index:80;
       box-sizing:border-box;
       display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
       padding:.45rem .5rem calc(.45rem + var(--sab));
@@ -129,9 +133,10 @@
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
     :focus-visible { outline: 2px solid #34d399; outline-offset: 2px; }
     html, body, button, a, input, select { touch-action: manipulation; }   /* sem zoom por toque duplo: ele desloca a barra fixa */
-    html { height: 100%; }
-    #appScroll { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }   /* a rolagem acontece aqui dentro: a barra inferior não participa dela */
+    html { height: 100%; width: 100%; max-width: 100%; overflow-x: hidden; }
+    #appScroll { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; width: 100%; max-width: 100%; }   /* a rolagem acontece aqui dentro: a barra inferior não participa dela */
     body {
+      width: 100%; max-width: 100%; overflow-x: hidden;
       height: 100vh; height: 100dvh;
       background-color: rgb(var(--s-950));
       color: rgb(var(--s-100));
