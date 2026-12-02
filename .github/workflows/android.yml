@@ -347,8 +347,11 @@ jobs:
           NODE
 
           if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
-            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d ' \r\n\t"' | base64 -d > android/app/release.keystore || {
-              echo "ERRO: o secret ANDROID_KEYSTORE_BASE64 não é um Base64 válido. Recrie o secret colando o conteúdo completo de ANDROID_KEYSTORE_BASE64.txt."
+            B64=$(printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d ' \r\n\t"')
+            echo "Secret ANDROID_KEYSTORE_BASE64: ${#B64} caracteres (resto da divisão por 4: $(( ${#B64} % 4 )); o correto é 0)"
+            echo "Caracteres fora do alfabeto Base64: $(printf '%s' "${B64}" | tr -d 'A-Za-z0-9+/=' | wc -c)"
+            printf '%s' "${B64}" | base64 -d > android/app/release.keystore || {
+              echo "ERRO: o secret ANDROID_KEYSTORE_BASE64 não é um Base64 válido (provavelmente incompleto). Recrie o secret com o conteúdo completo de ANDROID_KEYSTORE_BASE64.txt."
               exit 1
             }
             echo "BUILD_TYPE=release" >> "$GITHUB_ENV"
