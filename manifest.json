@@ -1,20 +1,30 @@
 {
-  "id": "./",
+  "id": "ledgerly-pro",
   "name": "Ledgerly Pro - Carteira & Notas de Corretagem",
-  "short_name": "Ledgerly",
-  "description": "Carteira de investimentos e controle de notas de corretagem.",
+  "short_name": "Ledgerly Pro",
+  "description": "Controle sua carteira de ações, FIIs e ETFs. Importe notas de corretagem, acompanhe preço médio, proventos, resultados e sincronize seus dados com o Google Drive.",
   "lang": "pt-BR",
+
   "start_url": "./",
   "scope": "./",
+
   "display": "standalone",
   "display_override": [
     "standalone",
     "minimal-ui"
   ],
   "orientation": "portrait-primary",
+
   "background_color": "#070b14",
   "theme_color": "#090d16",
+
   "prefer_related_applications": false,
+
+  "categories": [
+    "finance",
+    "productivity"
+  ],
+
   "icons": [
     {
       "src": "./icons/icon-192.png",
@@ -41,8 +51,22 @@
       "purpose": "maskable"
     }
   ],
-  "categories": [
-    "finance",
-    "productivity"
+
+  "shortcuts": [
+    {
+      "name": "Minha Carteira",
+      "short_name": "Carteira",
+      "url": "./#/portfolio"
+    },
+    {
+      "name": "Importar Nota",
+      "short_name": "Importar",
+      "url": "./#/import"
+    },
+    {
+      "name": "Sincronizar Drive",
+      "short_name": "Drive",
+      "url": "./#/sync"
+    }
   ]
 }
