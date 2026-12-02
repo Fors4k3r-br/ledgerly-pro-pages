@@ -1,0 +1,4 @@
+*.keystore
+*.jks
+ANDROID_KEYSTORE_BASE64.txt
+secrets-github-resumo.txt
