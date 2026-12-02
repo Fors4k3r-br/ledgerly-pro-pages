@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.81',
-  build: 105,
+  version: '1.4.82',
+  build: 106,
   entries: [
+    {
+      version: '1.4.82',
+      date: '2026-12-01',
+      notes: [
+        'APK: o login do Google não entra mais em loop. O retorno é aceito mesmo se o Android reabrir o app do zero (o estado do login fica salvo) e retornos de tentativas antigas são ignorados em vez de gerar Falha de validação de estado. Se o app tiver sido reaberto, aparece o aviso Google Drive conectado e basta tocar de novo na opção desejada.',
+        'APK: o teclado não esmaga mais a tela nem empurra a barra inferior para o topo (o Capacitor reduzia a área duas vezes). A barra inferior fica por baixo do teclado, como no PWA. O PWA não muda.'
+      ]
+    },
     {
       version: '1.4.81',
       date: '2026-12-01',
