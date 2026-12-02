@@ -336,16 +336,6 @@ jobs:
             echo "BUILD_TYPE=debug" >> "$GITHUB_ENV"
           fi
 
-      - name: Cache de dependências Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-
       - name: Compilar APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -354,31 +344,15 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-
           if [ "${BUILD_TYPE}" = "release" ]; then
-            GRADLE_CMD=(
-              ./gradlew assembleRelease
-              -Pandroid.injected.signing.store.file="${PWD}/app/release.keystore"
-              -Pandroid.injected.signing.store.password="${ANDROID_KEYSTORE_PASSWORD}"
-              -Pandroid.injected.signing.key.alias="${ANDROID_KEY_ALIAS}"
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file="${PWD}/app/release.keystore" \
+              -Pandroid.injected.signing.store.password="${ANDROID_KEYSTORE_PASSWORD}" \
+              -Pandroid.injected.signing.key.alias="${ANDROID_KEY_ALIAS}" \
               -Pandroid.injected.signing.key.password="${ANDROID_KEY_PASSWORD}"
-            )
           else
-            GRADLE_CMD=(./gradlew assembleDebug)
+            ./gradlew assembleDebug
           fi
-
-          ATTEMPT=1
-          MAX_ATTEMPTS=3
-          until "${GRADLE_CMD[@]}"; do
-            if [ "${ATTEMPT}" -ge "${MAX_ATTEMPTS}" ]; then
-              echo "Falha na compilação Gradle após ${MAX_ATTEMPTS} tentativas."
-              exit 1
-            fi
-            SLEEP_SEC=$((ATTEMPT * 20))
-            echo "Tentativa ${ATTEMPT} falhou (possível limite temporário 429 do Maven Central). Aguardando ${SLEEP_SEC}s para tentar novamente..."
-            sleep "${SLEEP_SEC}"
-            ATTEMPT=$((ATTEMPT + 1))
-          done
 
       - name: Publicar APK nos Artifacts
         uses: actions/upload-artifact@v5
@@ -388,6 +362,3 @@ jobs:
             android/app/build/outputs/apk/release/*.apk
             android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-```[cite: 3]
-
-Atualize o `.github/workflows/android.yml` no repositório e execute novamente o workflow na aba **Actions**.
