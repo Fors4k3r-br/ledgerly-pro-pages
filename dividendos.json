@@ -1,9 +1,9 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-02T10:05:25.834634021Z",
-  "atualizado_em": "2026-12-02T10:05:25.834634021Z",
+  "ultima_execucao": "2026-12-02T19:08:04.609542123Z",
+  "atualizado_em": "2026-12-02T19:08:04.609542123Z",
   "total_ativos": 146,
-  "total_proventos": 215,
+  "total_proventos": 216,
   "novos_registros": 1,
   "registros_atualizados": 0,
   "erro": null,
@@ -1718,6 +1718,13 @@
       }
     ],
     "VIVT3": [
+      {
+        "tipo": "JCP",
+        "valor": "0,062586",
+        "data_com": "25/03/2026",
+        "data_ex": "26/03/2026",
+        "pagamento": "15/12/2026"
+      },
       {
         "tipo": "JCP",
         "valor": "0,101702",
