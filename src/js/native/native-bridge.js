@@ -401,55 +401,75 @@ export async function nativeCloseExternalUrl() {
   return false;
 }
 
-// Aguarda o retorno de deep link (ex.: br.com.ledgerly.pro://oauth2redirect?code=...) via plugin App.
-export function waitForOAuthDeepLink(expectedPrefix = 'br.com.ledgerly.pro://oauth2redirect', timeoutMs = 180000) {
-  return new Promise((resolve, reject) => {
-    const App = plugin('App');
-    if (!isNativeApp() || !App || typeof App.addListener !== 'function') {
-      reject(new Error('Retorno nativo de autenticação indisponível neste ambiente.'));
-      return;
-    }
+// Caixa de entrada de deep links (br.com.ledgerly.pro://oauth2redirect?...).
+// Um único listener permanente recebe a URL, mesmo se o Android reabrir o app do zero (getLaunchUrl),
+// e entrega a quem estiver esperando; se ninguém esperar (app reiniciado), vai para o tratador "sem dono".
+const OAUTH_DEFAULT_PREFIX = 'br.com.ledgerly.pro://oauth2redirect';
+const oauthWaiters = new Set();
+let unclaimedOAuthHandler = null;
+let deepLinkInboxStarted = false;
+let lastDeepLink = { url: '', at: 0 };
 
-    let settled = false;
-    let listenerHandle = null;
-    let timerId = null;
+function dispatchDeepLink(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  if (!url || !url.startsWith(OAUTH_DEFAULT_PREFIX)) return;
+  const now = Date.now();
+  if (url === lastDeepLink.url && now - lastDeepLink.at < 5000) return;   // appUrlOpen + getLaunchUrl entregam a mesma URL
+  lastDeepLink = { url, at: now };
+  for (const waiter of [...oauthWaiters]) {
+    let accepted = false;
+    try { accepted = url.startsWith(waiter.prefix) && waiter.accept(url); } catch (_) {}
+    if (accepted) { waiter.resolve(url); return; }
+  }
+  if (unclaimedOAuthHandler) {
+    try { Promise.resolve(unclaimedOAuthHandler(url)).catch(err => console.warn('Retorno de login sem espera ativa falhou:', err)); } catch (_) {}
+  }
+}
 
-    const cleanup = () => {
-      if (timerId) { clearTimeout(timerId); timerId = null; }
-      if (listenerHandle && typeof listenerHandle.remove === 'function') {
-        listenerHandle.remove().catch(() => {});
-        listenerHandle = null;
-      }
-    };
+export function setUnclaimedOAuthHandler(handler) { unclaimedOAuthHandler = typeof handler === 'function' ? handler : null; }
 
-    const finish = (fn, val) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      fn(val);
-    };
-
-    timerId = setTimeout(() => {
-      finish(reject, new Error('Tempo esgotado aguardando o retorno do login do Google.'));
-    }, timeoutMs);
-
-    Promise.resolve(
-      App.addListener('appUrlOpen', event => {
-        const rawUrl = String((event && event.url) || '').trim();
-        if (!rawUrl || !rawUrl.startsWith(expectedPrefix)) return;
-        nativeCloseExternalUrl().catch(() => {});
-        finish(resolve, rawUrl);
-      })
-    ).then(handle => {
-      if (settled && handle && typeof handle.remove === 'function') {
-        handle.remove().catch(() => {});
-      } else {
-        listenerHandle = handle;
-      }
-    }).catch(err => {
-      finish(reject, err || new Error('Falha ao escutar retorno do login.'));
+export async function nativeStartDeepLinkInbox() {
+  if (deepLinkInboxStarted || !isNativeApp()) return;
+  deepLinkInboxStarted = true;
+  const App = plugin('App');
+  if (!App || typeof App.addListener !== 'function') return;
+  try {
+    await App.addListener('appUrlOpen', event => {
+      dispatchDeepLink(event && event.url);
+      nativeCloseExternalUrl().catch(() => {});
     });
+  } catch (err) { console.warn('Listener appUrlOpen indisponível:', err); }
+  try {
+    if (typeof App.getLaunchUrl === 'function') {
+      const launch = await App.getLaunchUrl();
+      if (launch && launch.url) dispatchDeepLink(launch.url);
+    }
+  } catch (_) {}
+}
+
+// Aguarda o retorno do login. `accept(url)` filtra: URLs que não passam (ex.: state de outra tentativa) são ignoradas.
+// A promessa tem .cancel(motivo) para encerrar uma espera antiga quando começa uma nova tentativa.
+export function waitForOAuthDeepLink(expectedPrefix = OAUTH_DEFAULT_PREFIX, timeoutMs = 180000, accept = () => true) {
+  let waiter = null;
+  const promise = new Promise((resolve, reject) => {
+    if (!isNativeApp()) { reject(new Error('Retorno nativo de autenticação indisponível neste ambiente.')); return; }
+    const timer = setTimeout(() => { oauthWaiters.delete(waiter); reject(new Error('Tempo esgotado aguardando o retorno do login do Google.')); }, timeoutMs);
+    waiter = {
+      prefix: expectedPrefix,
+      accept,
+      resolve: url => { clearTimeout(timer); oauthWaiters.delete(waiter); resolve(url); },
+      reject: err => { clearTimeout(timer); oauthWaiters.delete(waiter); reject(err); }
+    };
+    oauthWaiters.add(waiter);
+    nativeStartDeepLinkInbox();
   });
+  promise.cancel = reason => {
+    if (!waiter) return;
+    const err = new Error(reason || 'Login substituído por uma nova tentativa.');
+    err.cancelled = true;
+    waiter.reject(err);
+  };
+  return promise;
 }
 
 // Texto de diagnóstico da área segura (aparece em Configurações > Sobre, só no APK).
@@ -465,6 +485,6 @@ export function nativeLayoutDiagnostics() {
       return Math.round(h);
     };
     const plugin = getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-bottom').trim() || '-';
-    return `Tela: env topo ${probe('env(safe-area-inset-top, 0px)')} / base ${probe('env(safe-area-inset-bottom, 0px)')} px · plugin base ${plugin} · usado base ${probe('var(--sab)')} px · janela ${window.innerWidth}×${window.innerHeight}`;
+    return `Layout: env topo ${probe('env(safe-area-inset-top, 0px)')} / base ${probe('env(safe-area-inset-bottom, 0px)')} px · plugin base ${plugin} · usado base ${probe('var(--sab)')} px · janela ${window.innerWidth}×${window.innerHeight} · tela ${window.screen.width}×${window.screen.height}`;
   } catch (_) { return ''; }
 }
