@@ -389,5 +389,3 @@ jobs:
             android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 ```[cite: 3]
-
-Atualize o `.github/workflows/android.yml` no repositório e execute novamente o workflow na aba **Actions**.
