@@ -383,6 +383,75 @@ export function togglePrivacyMode() {
 }
 
 
+
+// Mantém a barra inferior ancorada/encoberta quando o teclado abre, sem bloquear a rolagem dos campos de texto.
+(function initBottomNavKeyboardGuard() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  let fullHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+
+  const isTextField = el => {
+    if (!(el instanceof HTMLElement)) return false;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA' || el.isContentEditable) return true;
+    if (tag === 'INPUT') {
+      const t = (el.type || 'text').toLowerCase();
+      return !['checkbox', 'radio', 'range', 'file', 'button', 'submit', 'reset', 'color'].includes(t);
+    }
+    return false;
+  };
+
+  const syncBottomNavWithKeyboard = () => {
+    const nav = document.getElementById('bottomNavigation');
+    if (!nav) return;
+    const vv = window.visualViewport;
+    const currentH = vv ? vv.height : (window.innerHeight || document.documentElement.clientHeight || fullHeight);
+    if (!vv && currentH > fullHeight) fullHeight = currentH;
+    const refH = vv ? Math.max(fullHeight, window.innerHeight || 0, vv.height) : fullHeight;
+    const delta = Math.max(0, Math.round(refH - currentH));
+    const focusedInput = isTextField(document.activeElement);
+    const kbOpen = delta > 110 || (focusedInput && delta > 60);
+
+    if (kbOpen) {
+      const navH = nav.getBoundingClientRect().height || 80;
+      nav.style.setProperty('--bottom-nav-kb-offset', `${Math.max(delta, navH)}px`);
+      nav.classList.add('kb-hidden');
+    } else {
+      nav.style.setProperty('--bottom-nav-kb-offset', '0px');
+      nav.classList.remove('kb-hidden');
+    }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', syncBottomNavWithKeyboard, { once: true });
+  } else {
+    syncBottomNavWithKeyboard();
+  }
+
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncBottomNavWithKeyboard);
+  }
+  window.addEventListener('resize', () => {
+    if (!window.visualViewport) {
+      const h = window.innerHeight || document.documentElement.clientHeight || 0;
+      if (h > fullHeight) fullHeight = h;
+    }
+    syncBottomNavWithKeyboard();
+  });
+  document.addEventListener('focusin', e => {
+    if (isTextField(e.target)) {
+      setTimeout(() => {
+        syncBottomNavWithKeyboard();
+        try {
+          e.target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        } catch (_) {}
+      }, 180);
+    }
+  }, true);
+  document.addEventListener('focusout', () => {
+    setTimeout(syncBottomNavWithKeyboard, 120);
+  }, true);
+})();
+
 // Mantém janelas modais centralizadas e roláveis ACIMA do teclado virtual no celular (visualViewport).
 function attachViewportFit(overlay, box) {
   const vv = window.visualViewport;
