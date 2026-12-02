@@ -36,6 +36,10 @@ function handleHardwareBackAction() {
   }
 }
 
+if (isNativeApp() && typeof document !== 'undefined' && document.documentElement) {
+  document.documentElement.classList.add('native-app');
+}
+
 // Intercepta o botão/gesto "Voltar" imediatamente (fora do DOMContentLoaded),
 // sem depender da conclusão de sync, desbloqueio ou cotações.
 const nativeBackAttached = isNativeApp() && Boolean(nativeAddBackButtonListener(() => handleHardwareBackAction()));
