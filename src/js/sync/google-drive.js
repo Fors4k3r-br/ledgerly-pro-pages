@@ -4,7 +4,7 @@ import { deriveSyncKey, sha256Bytes, sealDb, openDb } from '../security/encrypti
 import { clearLocalVault, isLocalVaultActive, restoreLocalVault, suspendLocalVault, syncVaultBiometrics } from '../security/local-vault.js';
 import { SQL, db, setDb, dailyDb, setDailyDb, isAppExited } from '../core/state.js';
 import { bytesOf, hexOf } from '../core/utils.js';
-import { isNativeApp, nativeOpenExternalUrl, waitForOAuthDeepLink } from '../native/native-bridge.js';
+import { isNativeApp, nativeOpenExternalUrl, nativeStartDeepLinkInbox, setUnclaimedOAuthHandler, waitForOAuthDeepLink } from '../native/native-bridge.js';
 import { refreshAllViews, registerAfterPersistHandler, registerEmptyIdbRecoveryHandler, registerFreshInstallResetHandler } from '../core/events.js';
 import { LEDGERLY_MIN_CENTRAL_SCHEMA_VERSION, LEDGERLY_SCHEMA_VERSION, createCentralSchema, createDailySchema, getSetting, persistSQLiteToIndexedDB, queryAll, rowsFromDatabase, waitForPendingPersist } from '../core/database.js';
 import { ledgerlyModal, openConfirmDialog, pushOverlayHistoryStep, renderThemeCard, showToast, switchTab } from '../ui/navigation.js';
@@ -104,7 +104,23 @@ function generateOAuthState() {
   return hexOf(bytes);
 }
 
+// O login no navegador pode terminar com o Android reabrindo o app do zero (memória perdida).
+// Por isso o "state" esperado fica salvo e o retorno é concluído mesmo sem a espera original.
+const OAUTH_PENDING_KEY = 'ledgerly_oauth_pending';
+const OAUTH_PENDING_TTL_MS = 15 * 60 * 1000;
+let activeOAuthWait = null;
+function savePendingOAuth(state) { try { localStorage.setItem(OAUTH_PENDING_KEY, JSON.stringify({ state, ts: Date.now() })); } catch (_) {} }
+function readPendingOAuth() {
+  try {
+    const p = JSON.parse(localStorage.getItem(OAUTH_PENDING_KEY) || 'null');
+    return p && p.state && Date.now() - p.ts < OAUTH_PENDING_TTL_MS ? p : null;
+  } catch (_) { return null; }
+}
+function clearPendingOAuth() { try { localStorage.removeItem(OAUTH_PENDING_KEY); } catch (_) {} }
+function oauthUrlState(url) { try { return new URL(url).searchParams.get('state'); } catch (_) { return null; } }
+
 async function requestAuthCodeViaCustomTab() {
+  if (activeOAuthWait) { try { activeOAuthWait.cancel('Login substituído por uma nova tentativa.'); } catch (_) {} activeOAuthWait = null; }
   const state = generateOAuthState();
   const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   authUrl.searchParams.set('client_id', GOOGLE_CLIENT_ID);
@@ -116,13 +132,23 @@ async function requestAuthCodeViaCustomTab() {
   authUrl.searchParams.set('include_granted_scopes', 'true');
   authUrl.searchParams.set('state', state);
 
-  const callbackPromise = waitForOAuthDeepLink(APK_OAUTH_DEEP_LINK);
+  savePendingOAuth(state);
+  // Só aceita o retorno cujo state é o desta tentativa (retornos de tentativas antigas são ignorados).
+  const callbackPromise = waitForOAuthDeepLink(APK_OAUTH_DEEP_LINK, 180000, url => oauthUrlState(url) === state);
+  activeOAuthWait = callbackPromise;
+  callbackPromise.catch(() => {});
   const opened = await nativeOpenExternalUrl(authUrl.toString());
   if (!opened) {
+    clearPendingOAuth();
+    activeOAuthWait = null;
+    callbackPromise.cancel('Não foi possível abrir o navegador para o login do Google.');
     throw new Error('Não foi possível abrir o navegador para o login do Google.');
   }
 
-  const callbackUrl = await callbackPromise;
+  let callbackUrl;
+  try { callbackUrl = await callbackPromise; }
+  finally { if (activeOAuthWait === callbackPromise) activeOAuthWait = null; }
+  clearPendingOAuth();
   const parsed = new URL(callbackUrl);
   const errCode = parsed.searchParams.get('error');
   if (errCode) {
@@ -131,17 +157,35 @@ async function requestAuthCodeViaCustomTab() {
     x.cancelled = errCode === 'access_denied';
     throw x;
   }
-
-  const returnedState = parsed.searchParams.get('state');
-  if (!returnedState || returnedState !== state) {
-    throw new Error('Falha de validação de estado no retorno do login.');
-  }
-
   const code = parsed.searchParams.get('code');
   if (!code) {
     throw new Error('Código de autorização não recebido do Google.');
   }
   return code;
+}
+
+// Retorno do login que chegou sem a espera original (o Android reabriu o app do zero): conclui a troca do
+// código e guarda o acesso permanente. Depois disso a próxima ação (restaurar/conectar) entra sem novo login.
+export async function completePendingOAuthLogin(callbackUrl) {
+  const pending = readPendingOAuth();
+  if (!pending) return false;
+  let parsed;
+  try { parsed = new URL(callbackUrl); } catch (_) { return false; }
+  if (parsed.searchParams.get('state') !== pending.state) return false;
+  clearPendingOAuth();
+  const errCode = parsed.searchParams.get('error');
+  if (errCode) { showToast(errCode === 'access_denied' ? 'Login cancelado.' : 'Falha no login do Google.', 'info'); return true; }
+  const code = parsed.searchParams.get('code');
+  if (!code) { showToast('Código de autorização não recebido do Google.', 'error'); return true; }
+  try {
+    const data = await authProxy({ action: 'exchange_code', code, redirect_uri: OAUTH_CALLBACK_URI });
+    applyTokenResponse(data);
+    if (data.refresh_token) await idbKv('put', 'refresh', data.refresh_token).catch(() => {});
+    showToast('Google Drive conectado. Toque novamente na opção que você estava usando para continuar.', 'success');
+  } catch (err) {
+    showToast('Não foi possível concluir o login do Google: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+  }
+  return true;
 }
 
 export async function getToken(mode = 'interactive') {
@@ -848,3 +892,9 @@ registerFreshInstallResetHandler(async () => {
 registerEmptyIdbRecoveryHandler(() => {
   saveSyncState({ recoveredFromEmptyIdb: true, hasLocalUserChanges: false });
 });
+
+// APK: recebe o retorno do login mesmo se o app tiver sido reaberto do zero pelo Android.
+if (isNativeApp()) {
+  setUnclaimedOAuthHandler(completePendingOAuthLogin);
+  nativeStartDeepLinkInbox();
+}
