@@ -354,23 +354,14 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-
-          run_gradle() {
-            if [ "${BUILD_TYPE}" = "release" ]; then
-              ./gradlew assembleRelease \
-                -Pandroid.injected.signing.store.file="${PWD}/app/release.keystore" \
-                -Pandroid.injected.signing.store.password="${ANDROID_KEYSTORE_PASSWORD}" \
-                -Pandroid.injected.signing.key.alias="${ANDROID_KEY_ALIAS}" \
-                -Pandroid.injected.signing.key.password="${ANDROID_KEY_PASSWORD}"
-            else
-              ./gradlew assembleDebug
-            fi
-          }
-
-          if ! run_gradle; then
-            echo "Primeira tentativa falhou. Aguardando 20s para tentar novamente..."
-            sleep 20
-            run_gradle
+          if [ "${BUILD_TYPE}" = "release" ]; then
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file="${PWD}/app/release.keystore" \
+              -Pandroid.injected.signing.store.password="${ANDROID_KEYSTORE_PASSWORD}" \
+              -Pandroid.injected.signing.key.alias="${ANDROID_KEY_ALIAS}" \
+              -Pandroid.injected.signing.key.password="${ANDROID_KEY_PASSWORD}"
+          else
+            ./gradlew assembleDebug
           fi
 
       - name: Publicar APK nos Artifacts
