@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-01T10:05:18.650168695Z",
-  "atualizado_em": "2026-12-01T10:05:18.650168695Z",
+  "ultima_execucao": "2026-12-02T10:05:25.834634021Z",
+  "atualizado_em": "2026-12-02T10:05:25.834634021Z",
   "total_ativos": 146,
-  "total_proventos": 214,
-  "novos_registros": 120,
+  "total_proventos": 215,
+  "novos_registros": 1,
   "registros_atualizados": 0,
   "erro": null,
   "acoes": {
@@ -1008,6 +1008,13 @@
       }
     ],
     "INHF11": [
+      {
+        "tipo": "Dividendo",
+        "valor": "0,200000",
+        "data_com": "30/11/2026",
+        "data_ex": "01/12/2026",
+        "pagamento": "14/12/2026"
+      },
       {
         "tipo": "Dividendo",
         "valor": "0,200000",
