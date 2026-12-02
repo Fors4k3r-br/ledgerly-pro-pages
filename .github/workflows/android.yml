@@ -347,7 +347,10 @@ jobs:
           NODE
 
           if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
-            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > android/app/release.keystore
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d ' \r\n\t"' | base64 -d > android/app/release.keystore || {
+              echo "ERRO: o secret ANDROID_KEYSTORE_BASE64 não é um Base64 válido. Recrie o secret colando o conteúdo completo de ANDROID_KEYSTORE_BASE64.txt."
+              exit 1
+            }
             echo "BUILD_TYPE=release" >> "$GITHUB_ENV"
           else
             echo "BUILD_TYPE=debug" >> "$GITHUB_ENV"
@@ -362,6 +365,13 @@ jobs:
           cd android
           chmod +x gradlew
           if [ "${BUILD_TYPE}" = "release" ]; then
+            echo "Tamanho do release.keystore: $(wc -c < app/release.keystore) bytes"
+            keytool -list -keystore app/release.keystore \
+              -storepass "${ANDROID_KEYSTORE_PASSWORD}" \
+              -alias "${ANDROID_KEY_ALIAS}" > /dev/null || {
+              echo "ERRO: keystore inválido. Confira os secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD e ANDROID_KEY_ALIAS."
+              exit 1
+            }
             ./gradlew assembleRelease
           else
             ./gradlew assembleDebug
