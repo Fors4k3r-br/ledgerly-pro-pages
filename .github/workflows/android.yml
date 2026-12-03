@@ -380,7 +380,10 @@ jobs:
           else
             ./gradlew assembleDebug
           fi
-
+      - name: Listar arquivos apk
+        run:
+          ls -lah android/app/build/outputs/apk/release/
+          
       - name: Publicar APK nos Artifacts
         uses: actions/upload-artifact@v5
         with:
