@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.85',
-  build: 109,
+  version: '1.4.86',
+  build: 110,
   entries: [
+    {
+      version: '1.4.86',
+      date: '2026-12-02',
+      notes: [
+        'PWA: abrir direto um arquivo do site (dividendos.json, changelog.js, manifest.json) mostra o arquivo, e endereços inexistentes dão 404, em vez de abrir o app. O app e o APK continuam lendo os arquivos normalmente.',
+        'Gerar APK: sem os Secrets do keystore o workflow agora publica o APK de debug em vez de falhar; removidos do log o SHA-256 do Secret e o build.gradle. Plugins do Capacitor com versões fixas no package.json.'
+      ]
+    },
     {
       version: '1.4.85',
       date: '2026-12-02',

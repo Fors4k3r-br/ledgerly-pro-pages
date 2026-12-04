@@ -133,6 +133,12 @@ self.addEventListener('fetch', event => {
   // Página de retorno do login Google (APK): nunca pode ser trocada pelo index.html do app nem vir do cache.
   if (url.pathname.endsWith('/oauth-callback.html')) return;
 
+  // Só a raiz do escopo e o index.html são "o app". Navegar direto para outro arquivo (dividendos.json,
+  // changelog.js, manifest.json...) ou para um endereço inexistente segue para a rede, como num site comum.
+  const scopePath = new URL(self.registration.scope).pathname;
+  const isAppNavigation = url.pathname === scopePath || url.pathname === scopePath + 'index.html';
+  if (request.mode === 'navigate' && !isAppNavigation) return;
+
   // Navegação: Cache-First atômico no mesmo CACHE_NAME dos scripts (evita HTML novo com JS antigo).
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
