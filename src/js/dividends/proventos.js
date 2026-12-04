@@ -5,7 +5,7 @@ import { DIVIDENDOS_REMOTE_URL } from '../native/native-config.js';
 import { db, isPrivacyMode, allPositionsData } from '../core/state.js';
 import { PROV_TIPOS, autoHideTooltipPlugin, escapeSavedNoteText, formatMoney, formatNumber, formatPercent, isoToBR, todayISO } from '../core/utils.js';
 import { refreshAllViews } from '../core/events.js';
-import { getSetting, persistSQLiteToIndexedDB, queryAll } from '../core/database.js';
+import { persistSQLiteToIndexedDB, queryAll } from '../core/database.js';
 import { getConsolidatedPositions } from '../portfolio/positions.js';
 import { getJcpIrRate, truncB3Cents,  buildDividendCalendar } from './calendar.js';
 import { openConfirmDialog, pushOverlayHistoryStep, showToast, themeRgb } from '../ui/navigation.js';
@@ -573,7 +573,7 @@ export function deleteProvento(id) {
   openConfirmDialog({
     title: 'Excluir provento',
     message: 'Deseja excluir este lançamento de provento?',
-    requirePin: Boolean(getSetting('security_pin_hash')),
+    requirePin: false,
     onConfirm: async () => {
       db.run('DELETE FROM proventos WHERE id = ?', [id]);
       await persistSQLiteToIndexedDB();
