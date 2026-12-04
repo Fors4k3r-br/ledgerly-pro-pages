@@ -3,9 +3,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.84',
-  build: 108,
+  version: '1.4.85',
+  build: 109,
   entries: [
+    {
+      version: '1.4.85',
+      date: '2026-12-02',
+      notes: [
+        'Proventos: excluir um lançamento não pede mais o PIN; continua a janela de confirmação (Cancelar / Confirmar).'
+      ]
+    },
     {
       version: '1.4.84',
       date: '2026-12-02',
