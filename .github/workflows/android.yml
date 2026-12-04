@@ -409,7 +409,7 @@ jobs:
           cat android/app/build.gradle
 
       - name: Publicar APK nos Artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ledgerly-pro-apk-${{ env.BUILD_TYPE }}
           path: |
