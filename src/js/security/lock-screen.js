@@ -26,7 +26,7 @@ import {
   unlockVaultWithBioKey,
   unlockVaultWithPin
 } from './local-vault.js';
-import { isNativeApp, nativeAddAppStateListener, nativeBiometricAuthenticate, nativeBiometryAvailable, nativeExitApp, nativeSetPrivacyScreen } from '../native/native-bridge.js';
+import { isNativeApp, nativeAddAppStateListener, nativeBiometricAuthenticate, nativeBiometryAvailable, nativeExitApp, nativeSetPrivacyScreen, nativeSetRecentsHidden } from '../native/native-bridge.js';
 import { ledgerlyModal, openConfirmDialog, rewindSameDocumentHistory, showToast, switchTab, toggleSideMenu } from '../ui/navigation.js';
 
 // =========================================================================
@@ -345,10 +345,29 @@ export async function toggleLockOnHide(checked) {
   showToast(checked ? 'App será bloqueado ao ir para segundo plano.' : 'Bloqueio imediato ao sair desativado.', 'info');
 }
 
+function isAllowCaptureEnabled() {
+  return getSetting('security_allow_capture') === '1';   // padrão: capturas bloqueadas
+}
+
 function syncNativePrivacyScreenState() {
   if (!isNativeApp() || !db) return;
-  const shouldProtect = isBlurOnHideEnabled() && (isAppLockConfigured() || getSetting('security_blur_on_hide') === '1');
-  nativeSetPrivacyScreen(shouldProtect);
+  const shouldHide = isBlurOnHideEnabled() && (isAppLockConfigured() || getSetting('security_blur_on_hide') === '1');
+  if (shouldHide && !isAllowCaptureEnabled()) {
+    // FLAG_SECURE: oculta no seletor de apps e bloqueia capturas/gravação de tela.
+    nativeSetPrivacyScreen(true);
+    nativeSetRecentsHidden(true);
+  } else {
+    // Sem FLAG_SECURE (capturas liberadas). No Android 13+ só a miniatura do seletor de apps continua oculta.
+    nativeSetPrivacyScreen(false);
+    nativeSetRecentsHidden(shouldHide);
+  }
+}
+
+export async function toggleAllowCapture(checked) {
+  await setSetting('security_allow_capture', checked ? '1' : '0', { suppressSync: true });
+  syncNativePrivacyScreenState();
+  updateSecurityUIState();
+  showToast(checked ? 'Capturas de tela permitidas.' : 'Capturas de tela bloqueadas.', 'info');
 }
 
 export async function toggleBlurOnHide(checked) {
@@ -466,6 +485,13 @@ export function updateSecurityUIState() {
   const blurHideCb = document.getElementById('blurOnHideCheckbox');
   if (blurHideCb) {
     blurHideCb.checked = blurOnHide;
+  }
+  const allowCaptureRow = document.getElementById('allowCaptureRow');
+  const allowCaptureCb = document.getElementById('allowCaptureCheckbox');
+  if (allowCaptureRow) allowCaptureRow.classList.toggle('hidden', !isNativeApp());   // só existe no APK
+  if (allowCaptureCb) {
+    allowCaptureCb.checked = isAllowCaptureEnabled();
+    allowCaptureCb.disabled = !blurOnHide;   // sem "Ocultar tela", nada é bloqueado
   }
   syncNativePrivacyScreenState();
 
