@@ -1,6 +1,6 @@
 // Controle de versão, novidades do changelog, registro do Service Worker e tratamento global de erros.
 
-import { isNativeApp, nativeLayoutDiagnostics } from '../native/native-bridge.js';
+import { isNativeApp } from '../native/native-bridge.js';
 import { CHANGELOG_REMOTE_URL, DIVIDENDOS_REMOTE_URL } from '../native/native-config.js';
 import { isLocalEmpty } from '../sync/google-drive.js';
 import { ledgerlyModal, showToast, toggleSideMenu } from '../ui/navigation.js';
@@ -234,8 +234,6 @@ function renderAbout() {
   const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
   set('appVersionLabel', `${APP_INFO.version} (build ${APP_INFO.build})`);
   set('aboutVersion', `Versão ${APP_INFO.version} · build ${APP_INFO.build}`);
-  const diag = nativeLayoutDiagnostics(), diagEl = document.getElementById('aboutLayoutDiag');
-  if (diagEl) { diagEl.textContent = diag; diagEl.classList.toggle('hidden', !diag); }
   set('aboutSummaryText', (pendingWorker || forcedRemote) ? 'Nova versão disponível' : 'Novidades e atualizações');
   const defaultStatus = isNativeApp()
     ? 'Toque em “Verificar atualização” para checar se há um APK mais novo.'
