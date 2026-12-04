@@ -3,9 +3,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.86',
-  build: 110,
+  version: '1.4.87',
+  build: 111,
   entries: [
+    {
+      version: '1.4.87',
+      date: '2026-12-03',
+      notes: [
+        'APK: nova opção em Segurança, Permitir capturas de tela. Com ela marcada, prints e gravação de tela funcionam e o app continua oculto no seletor de apps (Android 13 ou superior; antes disso a miniatura pode aparecer). Desmarcada (padrão), as capturas continuam bloqueadas.',
+        'APK: removida a linha de diagnóstico de layout de Configurações > Sobre.'
+      ]
+    },
     {
       version: '1.4.86',
       date: '2026-12-02',

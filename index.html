@@ -1646,6 +1646,14 @@
               <span class="block text-[11px] text-slate-400 mt-0.5">Cobre os valores da carteira quando o app vai para segundo plano.</span>
             </span>
           </label>
+
+          <label id="allowCaptureRow" class="hidden flex items-start gap-3 p-3.5 rounded-2xl bg-slate-900/70 border border-slate-800 cursor-pointer">
+            <input type="checkbox" id="allowCaptureCheckbox" data-change="toggleAllowCapture" class="mt-0.5 accent-emerald-500" />
+            <span class="min-w-0">
+              <strong class="block text-xs font-bold text-white">Permitir capturas de tela</strong>
+              <span class="block text-[11px] text-slate-400 mt-0.5">Libera prints e gravação de tela no aplicativo. A tela continua oculta no seletor de apps (Android 13 ou superior; em versões anteriores a miniatura pode aparecer).</span>
+            </span>
+          </label>
         </div>
       </div>
 
@@ -2070,7 +2078,6 @@
         <h2 class="text-base font-bold text-white">Ledgerly Pro</h2>
         <p id="aboutVersion" class="text-xs font-mono text-slate-300"></p>
         <p id="aboutUpdateStatus" class="text-xs text-slate-400"></p>
-        <p id="aboutLayoutDiag" class="hidden text-[10px] font-mono text-slate-500 break-words"></p>
         <div class="flex flex-wrap gap-2">
           <button type="button" id="aboutCheckBtn" data-click="checkForUpdate" class="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs">Verificar atualização</button>
           <button type="button" id="aboutApplyBtn" data-click="showUpdateDialog" class="hidden px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">Ver novidades e atualizar</button>
