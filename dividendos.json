@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-03T10:05:25.820320921Z",
-  "atualizado_em": "2026-12-03T10:05:25.820320921Z",
+  "ultima_execucao": "2026-12-04T10:05:28.004201506Z",
+  "atualizado_em": "2026-12-04T10:05:28.004201506Z",
   "total_ativos": 146,
-  "total_proventos": 216,
-  "novos_registros": 0,
+  "total_proventos": 217,
+  "novos_registros": 1,
   "registros_atualizados": 0,
   "erro": null,
   "acoes": {
@@ -831,6 +831,13 @@
         "data_com": "29/12/2025",
         "data_ex": "30/12/2025",
         "pagamento": "30/12/2026"
+      },
+      {
+        "tipo": "JCP",
+        "valor": "0,133293",
+        "data_com": "29/12/2025",
+        "data_ex": "30/12/2025",
+        "pagamento": "11/12/2026"
       }
     ],
     "EUCA3": [
