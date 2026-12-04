@@ -82,6 +82,19 @@ export async function nativeSetPrivacyScreen(enabled) {
   return false;
 }
 
+// Oculta (ou não) a miniatura do app no seletor de apps SEM bloquear capturas de tela.
+// Usa Activity.setRecentsScreenshotEnabled (Android 13+); em versões anteriores retorna false.
+export async function nativeSetRecentsHidden(hidden) {
+  if (!isNativeApp()) return false;
+  try {
+    const Screen = plugin('LedgerlyScreen');
+    if (!Screen || typeof Screen.setRecentsHidden !== 'function') return false;
+    const result = await Screen.setRecentsHidden({ hidden: Boolean(hidden) });
+    return Boolean(result && result.supported);
+  } catch (err) { console.warn('LedgerlyScreen nativo falhou:', err); }
+  return false;
+}
+
 // Ajusta o contraste dos ícones da barra de status/navegação do Android (plugin SystemBars do Capacitor 8).
 export async function nativeSetSystemBarStyle(theme) {
   if (!isNativeApp()) return false;
@@ -470,21 +483,4 @@ export function waitForOAuthDeepLink(expectedPrefix = OAUTH_DEFAULT_PREFIX, time
     waiter.reject(err);
   };
   return promise;
-}
-
-// Texto de diagnóstico da área segura (aparece em Configurações > Sobre, só no APK).
-export function nativeLayoutDiagnostics() {
-  if (!isNativeApp()) return '';
-  try {
-    const probe = value => {
-      const d = document.createElement('div');
-      d.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;pointer-events:none;visibility:hidden;height:' + value + ';';
-      document.body.appendChild(d);
-      const h = d.getBoundingClientRect().height;
-      d.remove();
-      return Math.round(h);
-    };
-    const plugin = getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-bottom').trim() || '-';
-    return `Layout: env topo ${probe('env(safe-area-inset-top, 0px)')} / base ${probe('env(safe-area-inset-bottom, 0px)')} px · plugin base ${plugin} · usado base ${probe('var(--sab)')} px · janela ${window.innerWidth}×${window.innerHeight} · tela ${window.screen.width}×${window.screen.height}`;
-  } catch (_) { return ''; }
 }
