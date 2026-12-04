@@ -310,6 +310,41 @@ jobs:
           fs.writeFileSync(path.join(mainDir, 'LedgerlyDownloadsPlugin.java'), downloadsPluginJava, 'utf8');
           console.log('LedgerlyDownloadsPlugin.java criado em', mainDir);
 
+          // 4A-2. Plugin nativo LedgerlyScreen: oculta a miniatura do app no seletor de apps (Android 13+)
+          // sem usar FLAG_SECURE, para que capturas de tela possam ser permitidas separadamente.
+          const screenPluginJava = `${pkgLine}
+
+          import android.os.Build;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "LedgerlyScreen")
+          public class LedgerlyScreenPlugin extends Plugin {
+              @PluginMethod
+              public void setRecentsHidden(PluginCall call) {
+                  final boolean hidden = Boolean.TRUE.equals(call.getBoolean("hidden", false));
+                  final boolean supported = Build.VERSION.SDK_INT >= 33;
+                  getActivity().runOnUiThread(() -> {
+                      try {
+                          if (supported) {
+                              getActivity().setRecentsScreenshotEnabled(!hidden);
+                          }
+                          JSObject ret = new JSObject();
+                          ret.put("supported", supported);
+                          call.resolve(ret);
+                      } catch (Exception e) {
+                          call.reject("Falha ao ajustar o seletor de apps: " + e.getMessage(), e);
+                      }
+                  });
+              }
+          }
+          `;
+          fs.writeFileSync(path.join(mainDir, 'LedgerlyScreenPlugin.java'), screenPluginJava, 'utf8');
+          console.log('LedgerlyScreenPlugin.java criado em', mainDir);
+
           const patchedMain = `${pkgLine}
 
           import android.graphics.Color;
@@ -324,6 +359,7 @@ jobs:
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   registerPlugin(LedgerlyDownloadsPlugin.class);
+                  registerPlugin(LedgerlyScreenPlugin.class);
                   super.onCreate(savedInstanceState);
                   getWindow().getDecorView().setBackgroundColor(Color.parseColor("#070b14"));
                   View contentView = findViewById(android.R.id.content);
