@@ -3,13 +3,7 @@
  * Mantém a regra de precedência: correção manual > cadastro B3 > regra automática.
  * A camada SQLite continua no app principal; este módulo recebe apenas os registros.
  */
-import './sectors-data.js';
-
-const setorDb = globalThis.LEDGERLY_SETORES || {
-  setores: [],
-  subsetores: [],
-  empresas: {}
-};
+import setorDb from './sectors-data.js';
 
 const setoresEspeciais = ['Fundos e ETFs', 'BDRs'];
 let classificacaoManual = Object.create(null);
