@@ -1,11 +1,17 @@
-
 // Única fonte da versão do app. A cada entrega, edite APENAS este arquivo:
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.88',
-  build: 112,
+  version: '1.4.89',
+  build: 113,
   entries: [
+    {
+      version: '1.4.89',
+      date: '2026-12-05',
+      notes: [
+        'Sincronização com Google Drive: o token de acesso (refresh token) agora é salvo criptografado (AES-256-GCM) com uma chave não exportável no IndexedDB. Tokens antigos são migrados automaticamente na primeira leitura (preservando o dado original em caso de falha) e tanto o token quanto a chave são apagados ao desconectar a sincronização.'
+      ]
+    },
     {
       version: '1.4.88',
       date: '2026-12-03',
@@ -222,14 +228,14 @@ globalThis.LEDGERLY_CHANGELOG = {
       version: '1.4.60',
       date: '2026-11-30',
       notes: [
-        'Versão Android (Capacitor): o app agora também pode ser gerado como APK pelo GitHub Actions (android.yml + capacitor.config.json). No app nativo, \"Sair\" fecha o aplicativo de verdade e a biometria usa o BiometricPrompt do Android (native-bridge.js + lock-screen.js). O PWA continua igual. No APK, a agenda de proventos (dividendos.json) é baixada do GitHub Pages, com a cópia embutida como reserva offline (proventos.js + native-config.js).'
+        'Versão Android (Capacitor): o app agora também pode ser gerado como APK pelo GitHub Actions (android.yml + capacitor.config.json). No app nativo, "Sair" fecha o aplicativo de verdade e a biometria usa o BiometricPrompt do Android (native-bridge.js + lock-screen.js). O PWA continua igual. No APK, a agenda de proventos (dividendos.json) é baixada do GitHub Pages, com a cópia embutida como reserva offline (proventos.js + native-config.js).'
       ]
     },
     {
       version: '1.4.58',
       date: '2026-11-30',
       notes: [
-        'Correção do app que não fechava de forma intermitente ao usar \"Sair\" ou o botão Voltar (navigation.js + lock-screen.js): após uma recarga, entradas antigas do histórico ficavam atrás da raiz e o Voltar reabria o app na tela de bloqueio. Agora o app limpa essas entradas ao iniciar, de modo que o próximo Voltar fecha o aplicativo.'
+        'Correção do app que não fechava de forma intermitente ao usar "Sair" ou o botão Voltar (navigation.js + lock-screen.js): após uma recarga, entradas antigas do histórico ficavam atrás da raiz e o Voltar reabria o app na tela de bloqueio. Agora o app limpa essas entradas ao iniciar, de modo que o próximo Voltar fecha o aplicativo.'
       ]
     },
     {
