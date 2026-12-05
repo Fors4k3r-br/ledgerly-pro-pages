@@ -45,6 +45,59 @@ async function keyGet() { return idbKv('get', 'main'); }
 async function keyPut(v) { return idbKv('put', 'main', v); }
 async function keyDel() { return idbKv('del', 'main'); }
 
+// Refresh token protegido em repouso por AES-GCM. A CryptoKey não é exportável
+// e fica no IndexedDB; tokens legados em texto são migrados na primeira leitura.
+const REFRESH_TOKEN_KEY = 'refresh';
+const REFRESH_CRYPTO_KEY = 'refresh_crypto_key_v1';
+let refreshCryptoKeyPromise = null;
+async function getRefreshCryptoKey() {
+  if (refreshCryptoKeyPromise) return refreshCryptoKeyPromise;
+  refreshCryptoKeyPromise = (async () => {
+  let key = await idbKv('get', REFRESH_CRYPTO_KEY);
+  if (key) return key;
+  key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  await idbKv('put', REFRESH_CRYPTO_KEY, key);
+  return key;
+  })();
+  try { return await refreshCryptoKeyPromise; }
+  finally { refreshCryptoKeyPromise = null; }
+}
+async function storeRefreshToken(token) {
+  if (!token) return;
+  const key = await getRefreshCryptoKey();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(String(token)));
+  await idbKv('put', REFRESH_TOKEN_KEY, { version: 1, iv: Array.from(iv), cipher });
+}
+async function readRefreshToken() {
+  const stored = await idbKv('get', REFRESH_TOKEN_KEY);
+  if (!stored) return null;
+  // Migração transparente do formato antigo (string em claro).
+  if (typeof stored === 'string') {
+    try { await storeRefreshToken(stored); }
+    catch (error) { console.error('Migração do token Google será tentada novamente:', error); }
+    return stored;
+  }
+  if (!stored || stored.version !== 1 || !stored.iv || !stored.cipher) {
+    await idbKv('del', REFRESH_TOKEN_KEY).catch(() => {});
+    return null;
+  }
+  try {
+    const key = await getRefreshCryptoKey();
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(stored.iv) }, key, stored.cipher);
+    return new TextDecoder().decode(plain);
+  } catch (error) {
+    // Não apagar automaticamente: falha de chave/armazenamento não deve
+    // destruir o único token salvo; o fluxo interativo poderá reconectar.
+    console.error('Não foi possível abrir o token protegido do Google.', error);
+    return null;
+  }
+}
+async function deleteRefreshToken() {
+  await idbKv('del', REFRESH_TOKEN_KEY);
+  await idbKv('del', REFRESH_CRYPTO_KEY);
+}
+
 // As primitivas criptográficas são fornecidas por src/js/security/encryption.js.
 // Não envia a biometria (credencial exclusiva de cada aparelho); o token da brapi vai junto, criptografado
 export function sanitizedExport(raw) {
@@ -180,7 +233,7 @@ export async function completePendingOAuthLogin(callbackUrl) {
   try {
     const data = await authProxy({ action: 'exchange_code', code, redirect_uri: OAUTH_CALLBACK_URI });
     applyTokenResponse(data);
-    if (data.refresh_token) await idbKv('put', 'refresh', data.refresh_token).catch(() => {});
+    if (data.refresh_token) await storeRefreshToken(data.refresh_token).catch(err => console.error('Falha ao proteger token Google:', err));
     showToast('Google Drive conectado. Toque novamente na opção que você estava usando para continuar.', 'success');
   } catch (err) {
     showToast('Não foi possível concluir o login do Google: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
@@ -190,11 +243,11 @@ export async function completePendingOAuthLogin(callbackUrl) {
 
 export async function getToken(mode = 'interactive') {
   if (hasValidToken()) return gToken;
-  const saved = await idbKv('get', 'refresh').catch(() => null);
+  const saved = await readRefreshToken().catch(() => null);
   if (saved) {
     try { applyTokenResponse(await authProxy({ action: 'refresh_token', refresh_token: saved })); return gToken; }
     catch (e) {
-      if (e.permanent) await idbKv('del', 'refresh').catch(() => {});   // expirou (no modo de teste do Google: 7 dias) ou foi revogado
+      if (e.permanent) await deleteRefreshToken().catch(() => {});   // expirou (no modo de teste do Google: 7 dias) ou foi revogado
       else if (mode === 'silent') throw e;                                // sem rede / servidor fora: mantém o acesso salvo
     }
   }
@@ -210,7 +263,7 @@ export async function getToken(mode = 'interactive') {
   }
   const data = await authProxy({ action: 'exchange_code', code, redirect_uri: redirectUri });
   applyTokenResponse(data);
-  if (data.refresh_token) await idbKv('put', 'refresh', data.refresh_token).catch(() => {});
+  if (data.refresh_token) await storeRefreshToken(data.refresh_token).catch(err => console.error('Falha ao proteger token Google:', err));
   else showToast('O Google não liberou o acesso permanente: o login vale por 1 hora. Remova o app em myaccount.google.com/permissions e conecte de novo.', 'info');
   return gToken;
 }
@@ -694,7 +747,7 @@ export function setConflictMode(mode) { saveSyncState({ conflictMode: mode === '
 export async function disconnectSyncLocal() {
   saveSyncState({ connected: false, baseRev: null, syncedHash: null, fileId: null, needsLogin: false, localChangedAt: null, hasLocalUserChanges: false, recoveredFromEmptyIdb: false });
   syncConflict = false; syncCloudMissing = false; clearTimeout(syncTimer);
-  await keyDel().catch(() => {}); await idbKv('del', 'refresh').catch(() => {}); gToken = null; gTokenExp = 0;
+  await keyDel().catch(() => {}); await deleteRefreshToken().catch(() => {}); gToken = null; gTokenExp = 0;
 }
 export async function deleteCloudDb() {
   if (!navigator.onLine) throw new Error('Sem internet. Conecte-se para excluir a cópia da nuvem.');
@@ -886,7 +939,7 @@ document.addEventListener('DOMContentLoaded', () => { updateConnectionBadge(); r
 registerAfterPersistHandler(syncAfterPersist);
 registerFreshInstallResetHandler(async () => {
   await idbKv('del', 'main');
-  await idbKv('del', 'refresh');
+  await deleteRefreshToken();
   await clearConflictBackups();
 });
 registerEmptyIdbRecoveryHandler(() => {
