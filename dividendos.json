@@ -1,11 +1,11 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-05T10:05:22.296423778Z",
-  "atualizado_em": "2026-12-05T10:05:22.296423778Z",
+  "ultima_execucao": "2026-12-03T10:05:25.820320921Z",
+  "atualizado_em": "2026-12-03T10:05:25.820320921Z",
   "total_ativos": 146,
-  "total_proventos": 218,
-  "novos_registros": 1,
-  "registros_atualizados": 1,
+  "total_proventos": 216,
+  "novos_registros": 0,
+  "registros_atualizados": 0,
   "erro": null,
   "acoes": {
     "A1GI34": [
@@ -641,14 +641,7 @@
       },
       {
         "tipo": "Dividendo",
-        "valor": "0,109072",
-        "data_com": "29/04/2026",
-        "data_ex": "30/04/2026",
-        "pagamento": "30/12/2026"
-      },
-      {
-        "tipo": "Dividendo",
-        "valor": "0,194401",
+        "valor": "0,216965",
         "data_com": "29/04/2026",
         "data_ex": "30/04/2026",
         "pagamento": "10/12/2026"
@@ -838,13 +831,6 @@
         "data_com": "29/12/2025",
         "data_ex": "30/12/2025",
         "pagamento": "30/12/2026"
-      },
-      {
-        "tipo": "JCP",
-        "valor": "0,133293",
-        "data_com": "29/12/2025",
-        "data_ex": "30/12/2025",
-        "pagamento": "11/12/2026"
       }
     ],
     "EUCA3": [

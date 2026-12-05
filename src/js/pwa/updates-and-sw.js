@@ -1,7 +1,7 @@
 // Controle de versão, novidades do changelog, registro do Service Worker e tratamento global de erros.
 
-import { isNativeApp } from '../native/native-bridge.js';
-import { CHANGELOG_REMOTE_URL, DIVIDENDOS_REMOTE_URL } from '../native/native-config.js';
+import { isNativeApp, nativeUpdaterCanInstall, nativeUpdaterDownloadAndInstall, nativeUpdaterOpenInstallSettings } from '../native/native-bridge.js';
+import { CHANGELOG_REMOTE_URL, DIVIDENDOS_REMOTE_URL, RELEASES_API_URL} from '../native/native-config.js';
 import { isLocalEmpty } from '../sync/google-drive.js';
 import { ledgerlyModal, showToast, toggleSideMenu } from '../ui/navigation.js';
 
@@ -127,6 +127,43 @@ export function parseRemoteChangelogJs(source) {
   };
 }
 
+// Procura, na última Release publicada, o APK da versão informada. Rascunhos não aparecem na API pública.
+async function findReleaseApk(version) {
+  if (!RELEASES_API_URL) return null;
+  try {
+    const resp = await fetch(RELEASES_API_URL, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+    if (!resp.ok) return null;
+    const rel = await resp.json();
+    if (!rel || rel.draft || rel.prerelease || rel.tag_name !== `v${version}`) return null;
+    const asset = (rel.assets || []).find(a => /\.apk$/i.test(a.name || '') && a.browser_download_url);
+    if (!asset) return null;
+    return { url: asset.browser_download_url, sha256: String(asset.digest || '').replace(/^sha256:/i, ''), size: Number(asset.size) || 0, name: asset.name };
+  } catch (_) { return null; }
+}
+
+async function startNativeApkUpdate(release, statusEl) {
+  if (!(await nativeUpdaterCanInstall())) {
+    const r = await ledgerlyModal({
+      title: 'Permitir instalação',
+      message: 'Para instalar a atualização, o Android precisa da sua permissão para o Ledgerly Pro instalar aplicativos. Depois de permitir, volte ao app e toque em Atualizar agora.',
+      buttons: [{ label: 'Abrir configurações', value: 'open', primary: true }, { label: 'Agora não', value: 'later' }]
+    });
+    if (r.value === 'open') await nativeUpdaterOpenInstallSettings();
+    return;
+  }
+  const setStatus = text => { if (statusEl) statusEl.textContent = text; };
+  setStatus('Baixando atualização… 0%');
+  showToast('Baixando atualização…', 'info');
+  try {
+    await nativeUpdaterDownloadAndInstall(release, pct => setStatus(`Baixando atualização… ${pct}%`));
+    setStatus('Download concluído. Confirme a instalação na tela do Android.');
+  } catch (err) {
+    console.warn('Falha na atualização pelo app:', err);
+    setStatus('Não foi possível atualizar agora.');
+    showToast('Não foi possível atualizar: ' + ((err && err.message) || 'erro desconhecido'), 'error');
+  }
+}
+
 async function checkForNativeApkUpdate() {
   if (!navigator.onLine) { showToast('Sem internet para verificar atualizações.', 'info'); return; }
   const remoteUrl = resolveRemoteChangelogUrl();
@@ -152,13 +189,25 @@ async function checkForNativeApkUpdate() {
     }
 
     const entries = newerEntries(remote.entries, APP_INFO.version);
-    if (statusEl) statusEl.textContent = `Nova versão ${remote.version} (build ${remote.build}) disponível para gerar/instalar o APK.`;
+    if (statusEl) statusEl.textContent = `Nova versão ${remote.version} (build ${remote.build}) disponível.`;
     const notesBlock = entries.length ? `\n\n${changelogText(entries)}` : '';
-    await ledgerlyModal({
+    const baseMessage = `Versão instalada: ${APP_INFO.version} (build ${APP_INFO.build})\nVersão disponível: ${remote.version} (build ${remote.build})${notesBlock}`;
+
+    const release = await findReleaseApk(remote.version);
+    if (!release) {
+      await ledgerlyModal({
+        title: `Nova versão ${remote.version} disponível`,
+        message: `${baseMessage}\n\nO arquivo da atualização ainda não está disponível para download.`,
+        buttons: [{ label: 'Entendi', value: 'ok', primary: true }]
+      });
+      return;
+    }
+    const choice = await ledgerlyModal({
       title: `Nova versão ${remote.version} disponível`,
-      message: `Versão instalada: ${APP_INFO.version} (build ${APP_INFO.build})\nVersão disponível: ${remote.version} (build ${remote.build})${notesBlock}\n\nGere e instale o novo APK pelo GitHub Actions (Gerar APK Android) para atualizar mantendo seus dados.`,
-      buttons: [{ label: 'Entendi', value: 'ok', primary: true }]
+      message: baseMessage,
+      buttons: [{ label: 'Atualizar agora', value: 'now', primary: true }, { label: 'Agora não', value: 'later' }]
     });
+    if (choice.value === 'now') await startNativeApkUpdate(release, statusEl);
   } catch (err) {
     console.warn('Falha ao verificar atualização do APK:', err);
     if (statusEl) statusEl.textContent = 'Não foi possível verificar agora.';

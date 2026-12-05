@@ -3,9 +3,18 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.87',
-  build: 111,
+  version: '1.4.88',
+  build: 112,
   entries: [
+    {
+      version: '1.4.88',
+      date: '2026-12-03',
+      notes: [
+        'APK: o aviso de nova versão agora tem o botão Atualizar agora. O app baixa o APK da Release publicada no GitHub, confere a integridade (SHA-256) e abre o instalador do Android; seus dados são mantidos. Na primeira vez o Android pede permissão para o Ledgerly Pro instalar aplicativos. A mensagem não traz mais o passo a passo.',
+        'Gerar APK: o arquivo se chama Ledgerly Pro_v<versão>.apk (zip Ledgerly Pro_v<versão>.zip, ou APK direto sem zip) e o workflow pode publicar o APK assinado em Releases (por padrão como rascunho; a atualização pelo app só enxerga Releases publicadas).',
+        'Publicar GitHub Pages: nova trava confere se todos os arquivos do precache do service worker existem no site antes do deploy.'
+      ]
+    },
     {
       version: '1.4.87',
       date: '2026-12-03',

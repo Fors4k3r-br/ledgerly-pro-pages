@@ -31,3 +31,14 @@ Sem chave própria o workflow gera um APK **debug**, e cada build usa uma chave 
 - **Versionamento automático:** `android.yml` preenche `versionName` e `versionCode` automaticamente com base em `changelog.js` e mantém `allowBackup="false"`.
 - **Migração de dados:** os dados do PWA (IndexedDB do navegador) não migram sozinhos para o APK — exporte o backup `.lgp` no PWA e restaure no app.
 - **Google Drive no APK:** o Worker (`worker/workers.js`) já aceita a origem `https://localhost`, mas o login OAuth web (GSI) pode ser bloqueado pelo Google em WebViews embutidos — se quiser sincronizar pelo Google Drive dentro do APK, será necessário migrar o login para Chrome Custom Tabs ou plugin OAuth nativo.
+
+## Nome do arquivo e Releases
+- O APK sai como `Ledgerly Pro_v<versão>.apk`. O artefato é o zip `Ledgerly Pro_v<versão>.zip`, ou o APK direto se marcar "Artefato como APK direto (sem zip)" ao rodar o workflow.
+- "Publicar o APK em Releases" (desmarcado por padrão) cria a Release `v<versão>` com o APK (`Ledgerly_Pro_v<versão>.apk`) e as novidades do `changelog.js`. Só é publicada em build assinado (Secrets do keystore).
+- "Release como rascunho" (marcado por padrão): só você enxerga. Para o app oferecer a atualização, a Release precisa estar **publicada** (botão "Publish release" na página da Release, ou rodar com rascunho desmarcado). Rodar de novo na mesma versão substitui o rascunho; numa Release já pública, só troca o APK anexado.
+
+## Atualização pelo próprio app
+Em Configurações > Versão, "Verificar atualização" compara a versão com o `changelog.js` do GitHub Pages e procura a Release publicada `v<versão>`. Se existir, a janela mostra **Atualizar agora**: o app baixa o APK (só de github.com / githubusercontent.com), confere tamanho e SHA-256 e abre o instalador do Android, que pede a confirmação. Seus dados são mantidos porque o APK é assinado com a mesma chave.
+- Na primeira vez o Android pede a permissão "Instalar apps desconhecidos" para o Ledgerly Pro.
+- Só funciona entre APKs assinados com a mesma chave (release). APK de debug não atualiza por cima.
+- O APK instalado precisa já conter esta função: a primeira atualização para esta versão é manual.

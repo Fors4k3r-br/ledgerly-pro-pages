@@ -95,6 +95,31 @@ export async function nativeSetRecentsHidden(hidden) {
   return false;
 }
 
+// Atualização do APK pelo próprio app (plugin LedgerlyUpdater): baixa da Release, confere o SHA-256 e abre o instalador.
+export async function nativeUpdaterCanInstall() {
+  if (!isNativeApp()) return false;
+  try {
+    const Updater = plugin('LedgerlyUpdater');
+    const r = await Updater.canInstall();
+    return Boolean(r && r.allowed);
+  } catch (_) { return false; }
+}
+export async function nativeUpdaterOpenInstallSettings() {
+  if (!isNativeApp()) return false;
+  try { await plugin('LedgerlyUpdater').openInstallSettings(); return true; } catch (_) { return false; }
+}
+export async function nativeUpdaterDownloadAndInstall({ url, sha256 = '', size = 0 }, onProgress) {
+  if (!isNativeApp()) throw new Error('Atualização pelo app disponível só no APK.');
+  const Updater = plugin('LedgerlyUpdater');
+  let handle = null;
+  try {
+    if (typeof onProgress === 'function') handle = await Updater.addListener('progress', e => onProgress(Number(e && e.percent) || 0));
+    return await Updater.downloadAndInstall({ url, sha256, size });
+  } finally {
+    try { if (handle && handle.remove) await handle.remove(); } catch (_) {}
+  }
+}
+
 // Ajusta o contraste dos ícones da barra de status/navegação do Android (plugin SystemBars do Capacitor 8).
 export async function nativeSetSystemBarStyle(theme) {
   if (!isNativeApp()) return false;
