@@ -1,11 +1,11 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-04T10:05:28.004201506Z",
-  "atualizado_em": "2026-12-04T10:05:28.004201506Z",
+  "ultima_execucao": "2026-12-05T10:05:22.296423778Z",
+  "atualizado_em": "2026-12-05T10:05:22.296423778Z",
   "total_ativos": 146,
-  "total_proventos": 217,
+  "total_proventos": 218,
   "novos_registros": 1,
-  "registros_atualizados": 0,
+  "registros_atualizados": 1,
   "erro": null,
   "acoes": {
     "A1GI34": [
@@ -641,7 +641,14 @@
       },
       {
         "tipo": "Dividendo",
-        "valor": "0,216965",
+        "valor": "0,109072",
+        "data_com": "29/04/2026",
+        "data_ex": "30/04/2026",
+        "pagamento": "30/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,194401",
         "data_com": "29/04/2026",
         "data_ex": "30/04/2026",
         "pagamento": "10/12/2026"
