@@ -61,17 +61,60 @@ async function verifyPin(pin, stored) {
   }
   return false;
 }
-function pinLockRemaining() {
-  try { return Math.max(0, Math.ceil((Number(localStorage.getItem('ledgerly_pin_lock')) - Date.now()) / 1000)); } catch (_) { return 0; }
+const PIN_GUARD_DB = 'Ledgerly_PinGuard';
+const PIN_GUARD_STORE = 'state';
+const PIN_GUARD_KEY = 'attempts_v2';
+function openPinGuardDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(PIN_GUARD_DB, 1);
+    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(PIN_GUARD_STORE)) req.result.createObjectStore(PIN_GUARD_STORE); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
 }
-function pinRegisterFail() {
+async function readPinGuard() {
+  const db = await openPinGuardDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PIN_GUARD_STORE, 'readonly');
+    const req = tx.objectStore(PIN_GUARD_STORE).get(PIN_GUARD_KEY);
+    req.onsuccess = () => {
+      const saved = req.result || {};
+      // Importa o contador antigo sem zerar um bloqueio que já esteja ativo.
+      const legacyFails = Math.max(0, Number(localStorage.getItem('ledgerly_pin_fails')) || 0);
+      const legacyLock = Math.max(0, Number(localStorage.getItem('ledgerly_pin_lock')) || 0);
+      resolve({ fails: Math.max(legacyFails, Number(saved.fails) || 0), lockUntil: Math.max(legacyLock, Number(saved.lockUntil) || 0) });
+    };
+    tx.oncomplete = () => db.close();
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+}
+async function writePinGuard(state) {
+  const db = await openPinGuardDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PIN_GUARD_STORE, 'readwrite');
+    tx.objectStore(PIN_GUARD_STORE).put(state, PIN_GUARD_KEY);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error('Bloqueio de PIN não foi persistido.')); };
+  });
+}
+async function pinLockRemaining() {
+  try { const state = await readPinGuard(); return Math.max(0, Math.ceil((state.lockUntil - Date.now()) / 1000)); }
+  catch (_) { try { return Math.max(0, Math.ceil((Number(localStorage.getItem('ledgerly_pin_lock')) - Date.now()) / 1000)); } catch (_) { return 0; } }
+}
+async function pinRegisterFail() {
   try {
-    const n = Number(localStorage.getItem('ledgerly_pin_fails') || 0) + 1;
-    localStorage.setItem('ledgerly_pin_fails', String(n));
-    if (n >= 5) localStorage.setItem('ledgerly_pin_lock', String(Date.now() + Math.min(900, 30 * 2 ** (n - 5)) * 1000));
-  } catch (_) {}
+    const state = await readPinGuard();
+    const n = state.fails + 1;
+    // Backoff progressivo, persistido fora do localStorage: 30s, 1m, 2m... até 30m.
+    const delay = n >= 5 ? Math.min(1800, 30 * (2 ** Math.min(6, n - 5))) : 0;
+    const next = { fails: n, lockUntil: delay ? Math.max(state.lockUntil, Date.now() + delay * 1000) : state.lockUntil };
+    await writePinGuard(next);
+    try { localStorage.setItem('ledgerly_pin_fails', String(n)); if (next.lockUntil) localStorage.setItem('ledgerly_pin_lock', String(next.lockUntil)); } catch (_) {}
+  } catch (err) { console.error('Não foi possível persistir o controle de tentativas do PIN:', err); }
 }
-function pinResetFails() {
+async function pinResetFails() {
+  try { await writePinGuard({ fails: 0, lockUntil: 0 }); } catch (_) {}
   try { localStorage.removeItem('ledgerly_pin_fails'); localStorage.removeItem('ledgerly_pin_lock'); } catch (_) {}
 }
 
@@ -642,7 +685,7 @@ function showUnlockError(msg) {
 export async function handleUnlockWithPin(event) {
   event.preventDefault();
   const typed = document.getElementById('unlockPinInput').value.trim();
-  const lockLeft = pinLockRemaining();
+  const lockLeft = await pinLockRemaining();
   if (lockLeft > 0) {
     showToast(`Muitas tentativas. Aguarde ${lockLeft}s.`, 'error');
     return;
@@ -654,7 +697,7 @@ export async function handleUnlockWithPin(event) {
     try {
       await unlockVaultWithPin(typed);
       await finishInitEncryptedSQLite(ctx.rawCentral, ctx.rawDaily);
-      pinResetFails();
+      await pinResetFails();
       pendingVaultUnlock = null;
       unlockedVaultOnStartup = true;
       lastActivityTs = Date.now();
@@ -664,7 +707,7 @@ export async function handleUnlockWithPin(event) {
       ctx.resolve();
     } catch (err) {
       if (err && err.wrongPassword) {
-        pinRegisterFail();
+        await pinRegisterFail();
         showUnlockError('PIN incorreto. Verifique e tente novamente.');
       } else {
         console.error('Erro ao abrir banco criptografado:', err);
@@ -676,13 +719,13 @@ export async function handleUnlockWithPin(event) {
 
   // Caso 2: desbloqueio da sessão normal
   if (await verifyPin(typed, getSetting('security_pin_hash'))) {
-    pinResetFails();
+    await pinResetFails();
     lastActivityTs = Date.now();
     document.getElementById('lockScreen').classList.add('hidden');
     document.getElementById('unlockErrorMsg').classList.add('hidden');
     showToast('App desbloqueado!', 'success');
   } else {
-    pinRegisterFail();
+    await pinRegisterFail();
     showUnlockError('PIN incorreto. Verifique e tente novamente.');
   }
 }
@@ -735,7 +778,7 @@ export async function triggerBiometricUnlock() {
         return;
       }
       await finishInitEncryptedSQLite(ctx.rawCentral, ctx.rawDaily);
-      pinResetFails();
+      await pinResetFails();
       pendingVaultUnlock = null;
       unlockedVaultOnStartup = true;
       lastActivityTs = Date.now();
