@@ -348,35 +348,33 @@ if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNat
   });
 }
 
-// ===== AVISO DE INSTALAÇÃO DO PWA (NAVEGADOR MOBILE) =====
+// ===== AVISO E OPÇÃO DE INSTALAÇÃO DO PWA (NAVEGADOR) =====
 const INSTALL_DISMISSED_KEY = 'ledgerly_install_dismissed';
 let deferredInstallPrompt = null;
-let isIosInstallFallback = false;
 
-function isStandaloneMode() {
+function isPwaInstalledMode() {
   try {
-    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    if (window.matchMedia) {
+      for (const mode of ['standalone', 'minimal-ui', 'fullscreen', 'window-controls-overlay']) {
+        if (window.matchMedia(`(display-mode: ${mode})`).matches) return true;
+      }
+    }
     if (window.navigator && window.navigator.standalone === true) return true;
+    if (typeof document !== 'undefined' && document.referrer && document.referrer.startsWith('android-app://')) return true;
   } catch (_) {}
   return false;
 }
 
-function isIosSafariBrowser() {
-  try {
-    const ua = navigator.userAgent || '';
-    const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
-    return Boolean(isIos && isSafari);
-  } catch (_) {
-    return false;
-  }
+function canOfferPwaInstall() {
+  if (isNativeApp() || isPwaInstalledMode()) return false;
+  return Boolean(deferredInstallPrompt);
 }
 
 function isInstallBannerDismissed() {
   try { return localStorage.getItem(INSTALL_DISMISSED_KEY) === '1'; } catch (_) { return false; }
 }
 
-function setInstallUiVisibility({ showBanner, showMenuBtn, iosMode = false }) {
+function setInstallUiVisibility({ showBanner, showMenuBtn }) {
   const banner = document.getElementById('installBanner');
   const titleEl = document.getElementById('installBannerTitle');
   const textEl = document.getElementById('installBannerText');
@@ -385,6 +383,8 @@ function setInstallUiVisibility({ showBanner, showMenuBtn, iosMode = false }) {
 
   if (menuBtn) {
     menuBtn.classList.toggle('hidden', !showMenuBtn);
+    menuBtn.hidden = !showMenuBtn;
+    menuBtn.setAttribute('aria-hidden', String(!showMenuBtn));
   }
   if (!banner) return;
 
@@ -400,66 +400,41 @@ function setInstallUiVisibility({ showBanner, showMenuBtn, iosMode = false }) {
     return;
   }
 
-  if (iosMode) {
-    if (titleEl) titleEl.textContent = 'Instalar Ledgerly Pro no iPhone/iPad';
-    if (textEl) textEl.textContent = 'Toque em Compartilhar e depois em “Adicionar à Tela de Início”.';
-    if (installBtn) installBtn.classList.add('hidden');
-  } else {
-    if (titleEl) titleEl.textContent = 'Instalar Ledgerly Pro no celular';
-    if (textEl) textEl.textContent = 'Acesso rápido pela tela inicial e uso em tela cheia.';
-    if (installBtn) installBtn.classList.remove('hidden');
-  }
+  if (titleEl) titleEl.textContent = 'Instalar Ledgerly Pro no celular';
+  if (textEl) textEl.textContent = 'Acesso rápido pela tela inicial e uso em tela cheia.';
+  if (installBtn) installBtn.classList.remove('hidden');
   banner.classList.remove('hidden');
 }
 
-function refreshInstallPromptUI() {
-  if (isNativeApp() || isStandaloneMode()) {
+export function refreshInstallPromptUI() {
+  if (!canOfferPwaInstall()) {
     setInstallUiVisibility({ showBanner: false, showMenuBtn: false });
     return;
   }
-  const dismissed = isInstallBannerDismissed();
-  if (deferredInstallPrompt) {
-    setInstallUiVisibility({ showBanner: !dismissed, showMenuBtn: true, iosMode: false });
-    return;
-  }
-  if (isIosInstallFallback) {
-    setInstallUiVisibility({ showBanner: !dismissed, showMenuBtn: true, iosMode: true });
-    return;
-  }
-  setInstallUiVisibility({ showBanner: false, showMenuBtn: false });
+  setInstallUiVisibility({
+    showBanner: !isInstallBannerDismissed(),
+    showMenuBtn: true
+  });
 }
 
 export async function triggerPwaInstall() {
   try { toggleSideMenu(false); } catch (_) {}
-  if (isNativeApp() || isStandaloneMode()) {
-    setInstallUiVisibility({ showBanner: false, showMenuBtn: false });
+  if (!canOfferPwaInstall()) {
+    refreshInstallPromptUI();
     return;
   }
 
-  if (deferredInstallPrompt) {
-    const promptEvent = deferredInstallPrompt;
-    deferredInstallPrompt = null;
-    try {
-      await promptEvent.prompt();
-      await promptEvent.userChoice;
-    } catch (err) {
-      console.warn('Prompt de instalação PWA não concluído:', err);
-    } finally {
-      setInstallUiVisibility({ showBanner: false, showMenuBtn: false });
-    }
-    return;
+  const promptEvent = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  refreshInstallPromptUI();
+  try {
+    await promptEvent.prompt();
+    await promptEvent.userChoice;
+  } catch (err) {
+    console.warn('Prompt de instalação PWA não concluído:', err);
+  } finally {
+    refreshInstallPromptUI();
   }
-
-  if (isIosInstallFallback) {
-    await ledgerlyModal({
-      title: 'Instalar Ledgerly Pro no iOS',
-      message: '1. Toque no botão Compartilhar na barra do Safari.\n2. Role e toque em “Adicionar à Tela de Início”.\n3. Confirme em “Adicionar” para abrir o app em tela cheia.',
-      buttons: [{ label: 'Entendi', value: 'ok', primary: true }]
-    });
-    return;
-  }
-
-  showToast('Use o menu do navegador e toque em “Instalar aplicativo” ou “Adicionar à tela inicial”.', 'info');
 }
 
 export function dismissInstallBanner() {
@@ -468,27 +443,39 @@ export function dismissInstallBanner() {
   if (banner) banner.classList.add('hidden');
 }
 
-if (!isNativeApp()) {
-  window.addEventListener('beforeinstallprompt', event => {
-    event.preventDefault();
-    deferredInstallPrompt = event;
-    isIosInstallFallback = false;
-    refreshInstallPromptUI();
-  });
-
-  window.addEventListener('appinstalled', () => {
+window.addEventListener('beforeinstallprompt', event => {
+  if (isNativeApp() || isPwaInstalledMode()) {
     deferredInstallPrompt = null;
-    isIosInstallFallback = false;
-    try { localStorage.removeItem(INSTALL_DISMISSED_KEY); } catch (_) {}
-    setInstallUiVisibility({ showBanner: false, showMenuBtn: false });
-    showToast('Ledgerly Pro instalado com sucesso!', 'success');
-  });
-
-  document.addEventListener('DOMContentLoaded', () => {
-    if (!isStandaloneMode() && !deferredInstallPrompt && isIosSafariBrowser()) {
-      isIosInstallFallback = true;
-    }
     refreshInstallPromptUI();
-  });
+    return;
+  }
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  refreshInstallPromptUI();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  try { localStorage.removeItem(INSTALL_DISMISSED_KEY); } catch (_) {}
+  refreshInstallPromptUI();
+  showToast('Ledgerly Pro instalado com sucesso!', 'success');
+});
+
+try {
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(display-mode: standalone)');
+    const onDisplayModeChange = () => {
+      if (isPwaInstalledMode()) deferredInstallPrompt = null;
+      refreshInstallPromptUI();
+    };
+    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onDisplayModeChange);
+    else if (typeof mq.addListener === 'function') mq.addListener(onDisplayModeChange);
+  }
+} catch (_) {}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', refreshInstallPromptUI, { once: true });
+} else {
+  refreshInstallPromptUI();
 }
-// ===== FIM AVISO DE INSTALAÇÃO DO PWA =====
+// ===== FIM AVISO E OPÇÃO DE INSTALAÇÃO DO PWA =====
