@@ -2,9 +2,16 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.90',
-  build: 114,
+  version: '1.4.91',
+  build: 115,
   entries: [
+    {
+      version: '1.4.91',
+      date: '2026-12-06',
+      notes: [
+        'Menu: a opção Instalar aplicativo aparecia sempre, no APK e no PWA, porque o CSS do item do menu vencia a regra de ocultar. Agora ela some no APK e no PWA já instalado, e aparece no PWA só quando o navegador permite instalar.'
+      ]
+    },
     {
       version: '1.4.90',
       date: '2026-12-06',
