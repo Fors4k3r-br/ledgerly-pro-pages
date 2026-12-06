@@ -1,11 +1,11 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-03T10:05:25.820320921Z",
-  "atualizado_em": "2026-12-03T10:05:25.820320921Z",
+  "ultima_execucao": "2026-12-06T10:05:25.059122307Z",
+  "atualizado_em": "2026-12-06T10:05:25.059122307Z",
   "total_ativos": 146,
-  "total_proventos": 216,
-  "novos_registros": 0,
-  "registros_atualizados": 0,
+  "total_proventos": 221,
+  "novos_registros": 5,
+  "registros_atualizados": 1,
   "erro": null,
   "acoes": {
     "A1GI34": [
@@ -197,6 +197,13 @@
     "BEES3": [
       {
         "tipo": "JCP",
+        "valor": "0,076536",
+        "data_com": "03/11/2026",
+        "data_ex": "04/11/2026",
+        "pagamento": "21/12/2026"
+      },
+      {
+        "tipo": "JCP",
         "valor": "0,028777",
         "data_com": "03/11/2026",
         "data_ex": "04/11/2026",
@@ -211,6 +218,13 @@
       }
     ],
     "BEES4": [
+      {
+        "tipo": "JCP",
+        "valor": "0,076536",
+        "data_com": "03/12/2026",
+        "data_ex": "04/12/2026",
+        "pagamento": "21/12/2026"
+      },
       {
         "tipo": "JCP",
         "valor": "0,028777",
@@ -641,7 +655,14 @@
       },
       {
         "tipo": "Dividendo",
-        "valor": "0,216965",
+        "valor": "0,109072",
+        "data_com": "29/04/2026",
+        "data_ex": "30/04/2026",
+        "pagamento": "30/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,194401",
         "data_com": "29/04/2026",
         "data_ex": "30/04/2026",
         "pagamento": "10/12/2026"
@@ -831,6 +852,13 @@
         "data_com": "29/12/2025",
         "data_ex": "30/12/2025",
         "pagamento": "30/12/2026"
+      },
+      {
+        "tipo": "JCP",
+        "valor": "0,133293",
+        "data_com": "29/12/2025",
+        "data_ex": "30/12/2025",
+        "pagamento": "11/12/2026"
       }
     ],
     "EUCA3": [
@@ -1615,6 +1643,13 @@
         "data_com": "29/04/2026",
         "data_ex": "30/04/2026",
         "pagamento": "31/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,004552",
+        "data_com": "29/04/2026",
+        "data_ex": "30/04/2026",
+        "pagamento": "16/12/2026"
       }
     ],
     "TAEE11": [
