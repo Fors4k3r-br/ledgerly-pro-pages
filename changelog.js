@@ -2,9 +2,17 @@
 //   - suba "version" e "build" (o build define o nome do cache do service worker);
 //   - acrescente uma entrada nova no INÍCIO de "entries" com as mudanças, em linguagem simples.
 globalThis.LEDGERLY_CHANGELOG = {
-  version: '1.4.89',
-  build: 113,
+  version: '1.4.90',
+  build: 114,
   entries: [
+    {
+      version: '1.4.90',
+      date: '2026-12-06',
+      notes: [
+        'Tela de PIN: agora mostra quantas vezes o PIN foi digitado errado (por exemplo, 3 de 5) e, após 5 erros, o bloqueio com contagem regressiva ao vivo (mm:ss). Campo e botão ficam desabilitados até o fim da espera, e o aviso informa quanto tempo a próxima tentativa errada bloqueia. O bloqueio continua valendo ao fechar e abrir o app.',
+        'Configurações > Versão (APK e PWA): ao verificar atualização o texto mostra Verificando nova versão do aplicativo… e, terminada a verificação, volta ao texto original (Toque em Verificar atualização para procurar novidades.); o resultado aparece só no toast.'
+      ]
+    },
     {
       version: '1.4.89',
       date: '2026-12-05',
