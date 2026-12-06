@@ -9,6 +9,7 @@ import { ledgerlyModal, showToast, toggleSideMenu } from '../ui/navigation.js';
 const APP_INFO = globalThis.LEDGERLY_CHANGELOG || { version: '0.0.0', build: 0, entries: [] };
 const SEEN_VERSION_KEY = 'ledgerly_seen_version';
 let pendingWorker = null;
+const ABOUT_DEFAULT_STATUS = 'Toque em “Verificar atualização” para procurar novidades.';
 let forcedRemote = null;      // versão nova publicada que o service worker não entregou (atualização forçada)
 let lastRemoteCheck = 0;
 function cmpVer(a, b) {
@@ -183,7 +184,7 @@ async function checkForNativeApkUpdate() {
 
     const isNewer = (remote.build > (Number(APP_INFO.build) || 0)) || cmpVer(remote.version, APP_INFO.version) > 0;
     if (!isNewer) {
-      if (statusEl) statusEl.textContent = `Você já está na versão mais recente (${APP_INFO.version} · build ${APP_INFO.build}).`;
+      renderAbout();   // o resultado fica só no toast; o texto volta ao original
       showToast(`Você já está na versão mais recente (${APP_INFO.version}).`, 'success');
       return;
     }
@@ -210,7 +211,7 @@ async function checkForNativeApkUpdate() {
     if (choice.value === 'now') await startNativeApkUpdate(release, statusEl);
   } catch (err) {
     console.warn('Falha ao verificar atualização do APK:', err);
-    if (statusEl) statusEl.textContent = 'Não foi possível verificar agora.';
+    renderAbout();
     showToast('Não foi possível verificar atualizações agora.', 'error');
   }
 }
@@ -256,6 +257,12 @@ export async function checkForUpdate() {
     return;
   }
   if (!navigator.onLine) { showToast('Sem internet para verificar atualizações.', 'info'); return; }
+  const statusEl = document.getElementById('aboutUpdateStatus');
+  if (statusEl) statusEl.textContent = 'Verificando nova versão do aplicativo…';
+  try { await checkForPwaUpdate(); }
+  finally { renderAbout(); }   // volta ao texto original (ou mostra "nova versão pronta", se houver)
+}
+async function checkForPwaUpdate() {
   let reg = window.__swReg;
   if (!reg && 'serviceWorker' in navigator) {
     try {
@@ -284,9 +291,7 @@ function renderAbout() {
   set('appVersionLabel', `${APP_INFO.version} (build ${APP_INFO.build})`);
   set('aboutVersion', `Versão ${APP_INFO.version} · build ${APP_INFO.build}`);
   set('aboutSummaryText', (pendingWorker || forcedRemote) ? 'Nova versão disponível' : 'Novidades e atualizações');
-  const defaultStatus = isNativeApp()
-    ? 'Toque em “Verificar atualização” para checar se há um APK mais novo.'
-    : 'Toque em “Verificar atualização” para procurar novidades.';
+  const defaultStatus = ABOUT_DEFAULT_STATUS;
   set('aboutUpdateStatus', (pendingWorker || forcedRemote) ? 'Há uma nova versão pronta para instalar.' : defaultStatus);
   const dot = document.getElementById('updateDot'); if (dot) dot.classList.toggle('hidden', !(pendingWorker || forcedRemote));
   const ab = document.getElementById('aboutApplyBtn'); if (ab) ab.classList.toggle('hidden', !(pendingWorker || forcedRemote));
