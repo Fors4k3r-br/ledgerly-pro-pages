@@ -302,7 +302,10 @@ export function toggleSideMenu(open) {
   if (trigger) trigger.setAttribute('aria-expanded', String(shouldOpen));
   document.body.classList.toggle('bottom-sheet-open', shouldOpen);
   if (shouldOpen) {
-    if (!wasOpen) pushOverlayHistoryStep('side-menu', currentTabId);
+    if (!wasOpen) {
+      pushOverlayHistoryStep('side-menu', currentTabId);
+      import('../pwa/updates-and-sw.js').then(m => { if (m && m.refreshInstallPromptUI) m.refreshInstallPromptUI(); }).catch(() => {});
+    }
     if (lastInputWasKeyboard) {
       const closeBtn = panel.querySelector('button[aria-label="Fechar menu"]');
       if (closeBtn) closeBtn.focus();
