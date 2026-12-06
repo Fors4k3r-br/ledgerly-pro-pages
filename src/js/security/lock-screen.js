@@ -102,12 +102,99 @@ async function pinLockRemaining() {
   try { const state = await readPinGuard(); return Math.max(0, Math.ceil((state.lockUntil - Date.now()) / 1000)); }
   catch (_) { try { return Math.max(0, Math.ceil((Number(localStorage.getItem('ledgerly_pin_lock')) - Date.now()) / 1000)); } catch (_) { return 0; } }
 }
+const PIN_FREE_ATTEMPTS = 5;
+// Espera após o erro número n: 5º = 30s, 6º = 1 min, 7º = 2, 8º = 4, 9º = 8, 10º = 16, a partir do 11º = 30 min.
+function pinDelaySeconds(n) {
+  return n >= PIN_FREE_ATTEMPTS ? Math.min(1800, 30 * (2 ** Math.min(6, n - PIN_FREE_ATTEMPTS))) : 0;
+}
+function formatPinClock(totalSec) {
+  const s = Math.max(0, Math.ceil(totalSec));
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+function formatPinDelay(sec) {
+  if (sec < 60) return sec + ' segundos';
+  const m = Math.round(sec / 60);
+  return m === 1 ? '1 minuto' : m + ' minutos';
+}
+async function pinGuardSnapshot() {
+  try { const st = await readPinGuard(); return { fails: st.fails, lockUntil: st.lockUntil }; }
+  catch (_) {
+    try { return { fails: Math.max(0, Number(localStorage.getItem('ledgerly_pin_fails')) || 0), lockUntil: Math.max(0, Number(localStorage.getItem('ledgerly_pin_lock')) || 0) }; }
+    catch (__) { return { fails: 0, lockUntil: 0 }; }
+  }
+}
+
+// Tela de PIN: contagem de erros e tempo restante do bloqueio (contagem regressiva ao vivo).
+let pinGuardTimer = null;
+function stopPinGuardTimer() { if (pinGuardTimer) { clearInterval(pinGuardTimer); pinGuardTimer = null; } }
+function setPinControlsDisabled(disabled) {
+  ['unlockPinInput', 'unlockSubmitBtn'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.disabled = disabled;
+    el.style.opacity = disabled ? '0.5' : '';
+    el.style.cursor = disabled ? 'not-allowed' : '';
+  });
+}
+function setPinGuardMessage(text, tone) {
+  const el = document.getElementById('unlockGuardMsg');
+  if (!el) return;
+  if (!text) { el.textContent = ''; el.classList.add('hidden'); return; }
+  el.textContent = text;
+  el.classList.remove('hidden', 'text-rose-400', 'text-amber-400');
+  el.classList.add(tone === 'lock' ? 'text-rose-400' : 'text-amber-400');
+}
+function clearPinGuardUI() {
+  stopPinGuardTimer();
+  setPinGuardMessage('');
+  setPinControlsDisabled(false);
+}
+async function renderPinGuardUI() {
+  stopPinGuardTimer();
+  const { fails, lockUntil } = await pinGuardSnapshot();
+  const warn = () => {
+    if (fails <= 0) return '';
+    const next = `A próxima tentativa errada bloqueia por ${formatPinDelay(pinDelaySeconds(fails + 1))}.`;
+    if (fails < PIN_FREE_ATTEMPTS) {
+      return fails === PIN_FREE_ATTEMPTS - 1
+        ? `Tentativas incorretas: ${fails} de ${PIN_FREE_ATTEMPTS}. ${next}`
+        : `Tentativas incorretas: ${fails} de ${PIN_FREE_ATTEMPTS}.`;
+    }
+    return `Tentativas incorretas: ${fails}. ${next}`;
+  };
+  const remaining = () => Math.max(0, Math.ceil((lockUntil - Date.now()) / 1000));
+  if (remaining() > 0) {
+    setPinControlsDisabled(true);
+    const tick = () => {
+      const left = remaining();
+      if (left > 0) setPinGuardMessage(`Bloqueado por excesso de tentativas. Tente novamente em ${formatPinClock(left)}.`, 'lock');
+      return left > 0;
+    };
+    tick();
+    pinGuardTimer = setInterval(() => {
+      if (tick()) return;
+      stopPinGuardTimer();
+      setPinControlsDisabled(false);
+      setPinGuardMessage(`Você já pode tentar novamente. ${warn()}`, 'warn');
+      const input = document.getElementById('unlockPinInput');
+      if (input) input.focus();
+    }, 1000);
+    return;
+  }
+  setPinControlsDisabled(false);
+  setPinGuardMessage(warn(), 'warn');
+}
+async function reportWrongPin() {
+  showUnlockError('PIN incorreto. Verifique e tente novamente.');
+  await renderPinGuardUI();
+}
+
 async function pinRegisterFail() {
   try {
     const state = await readPinGuard();
     const n = state.fails + 1;
     // Backoff progressivo, persistido fora do localStorage: 30s, 1m, 2m... até 30m.
-    const delay = n >= 5 ? Math.min(1800, 30 * (2 ** Math.min(6, n - 5))) : 0;
+    const delay = pinDelaySeconds(n);
     const next = { fails: n, lockUntil: delay ? Math.max(state.lockUntil, Date.now() + delay * 1000) : state.lockUntil };
     await writePinGuard(next);
     try { localStorage.setItem('ledgerly_pin_fails', String(n)); if (next.lockUntil) localStorage.setItem('ledgerly_pin_lock', String(next.lockUntil)); } catch (_) {}
@@ -116,6 +203,7 @@ async function pinRegisterFail() {
 async function pinResetFails() {
   try { await writePinGuard({ fails: 0, lockUntil: 0 }); } catch (_) {}
   try { localStorage.removeItem('ledgerly_pin_fails'); localStorage.removeItem('ledgerly_pin_lock'); } catch (_) {}
+  if (typeof document !== 'undefined') clearPinGuardUI();
 }
 
 // Estado da tela de bloqueio e do auto-bloqueio
@@ -645,6 +733,7 @@ function showLockScreen({ autoPromptBio = true, vaultMode = false, forceBio = nu
   }
 
   lockScreen.classList.remove('hidden');
+  renderPinGuardUI();
   if (window.lucide) lucide.createIcons();
 
   if (bioAvailable && autoPromptBio && !document.hidden) {
@@ -663,6 +752,7 @@ export function switchLockScreenToPin() {
       ? 'Digite seu PIN para descriptografar os bancos locais.'
       : 'Digite seu PIN para acessar sua carteira.';
   }
+  renderPinGuardUI();
   document.getElementById('unlockPinInput')?.focus();
 }
 
@@ -687,7 +777,8 @@ export async function handleUnlockWithPin(event) {
   const typed = document.getElementById('unlockPinInput').value.trim();
   const lockLeft = await pinLockRemaining();
   if (lockLeft > 0) {
-    showToast(`Muitas tentativas. Aguarde ${lockLeft}s.`, 'error');
+    showToast(`Muitas tentativas. Aguarde ${formatPinClock(lockLeft)}.`, 'error');
+    renderPinGuardUI();
     return;
   }
 
@@ -708,7 +799,7 @@ export async function handleUnlockWithPin(event) {
     } catch (err) {
       if (err && err.wrongPassword) {
         await pinRegisterFail();
-        showUnlockError('PIN incorreto. Verifique e tente novamente.');
+        await reportWrongPin();
       } else {
         console.error('Erro ao abrir banco criptografado:', err);
         showUnlockError('Não foi possível abrir o cofre local.');
@@ -726,7 +817,7 @@ export async function handleUnlockWithPin(event) {
     showToast('App desbloqueado!', 'success');
   } else {
     await pinRegisterFail();
-    showUnlockError('PIN incorreto. Verifique e tente novamente.');
+    await reportWrongPin();
   }
 }
 
