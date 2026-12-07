@@ -1,11 +1,11 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-06T10:05:25.059122307Z",
-  "atualizado_em": "2026-12-06T10:05:25.059122307Z",
+  "ultima_execucao": "2026-12-07T10:05:33.466316777Z",
+  "atualizado_em": "2026-12-07T10:05:33.466316777Z",
   "total_ativos": 146,
   "total_proventos": 221,
-  "novos_registros": 5,
-  "registros_atualizados": 1,
+  "novos_registros": 0,
+  "registros_atualizados": 0,
   "erro": null,
   "acoes": {
     "A1GI34": [
