@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-08T10:05:27.289374998Z",
-  "atualizado_em": "2026-12-08T10:05:27.289374998Z",
+  "ultima_execucao": "2026-12-09T10:05:25.809959519Z",
+  "atualizado_em": "2026-12-09T10:05:25.809959519Z",
   "total_ativos": 146,
-  "total_proventos": 221,
-  "novos_registros": 0,
+  "total_proventos": 223,
+  "novos_registros": 2,
   "registros_atualizados": 0,
   "erro": null,
   "acoes": {
@@ -1054,6 +1054,13 @@
     "ISAE3": [
       {
         "tipo": "JCP",
+        "valor": "0,302575",
+        "data_com": "10/12/2026",
+        "data_ex": "11/12/2026",
+        "pagamento": "22/12/2026"
+      },
+      {
+        "tipo": "JCP",
         "valor": "0,188959",
         "data_com": "25/11/2026",
         "data_ex": "26/11/2026",
@@ -1075,6 +1082,13 @@
       }
     ],
     "ISAE4": [
+      {
+        "tipo": "JCP",
+        "valor": "0,302575",
+        "data_com": "10/12/2026",
+        "data_ex": "11/12/2026",
+        "pagamento": "22/12/2026"
+      },
       {
         "tipo": "JCP",
         "valor": "0,188959",
