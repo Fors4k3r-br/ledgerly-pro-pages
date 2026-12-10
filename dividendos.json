@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-09T10:05:25.809959519Z",
-  "atualizado_em": "2026-12-09T10:05:25.809959519Z",
-  "total_ativos": 146,
-  "total_proventos": 223,
-  "novos_registros": 2,
+  "ultima_execucao": "2026-12-10T10:05:25.251877563Z",
+  "atualizado_em": "2026-12-10T10:05:25.251877563Z",
+  "total_ativos": 149,
+  "total_proventos": 227,
+  "novos_registros": 4,
   "registros_atualizados": 0,
   "erro": null,
   "acoes": {
@@ -333,6 +333,33 @@
         "data_com": "12/11/2026",
         "data_ex": "13/11/2026",
         "pagamento": "26/11/2026"
+      }
+    ],
+    "BRSR3": [
+      {
+        "tipo": "JCP",
+        "valor": "0,171160",
+        "data_com": "11/12/2026",
+        "data_ex": "14/12/2026",
+        "pagamento": "23/12/2026"
+      }
+    ],
+    "BRSR5": [
+      {
+        "tipo": "JCP",
+        "valor": "0,171160",
+        "data_com": "11/12/2026",
+        "data_ex": "14/12/2026",
+        "pagamento": "23/12/2026"
+      }
+    ],
+    "BRSR6": [
+      {
+        "tipo": "JCP",
+        "valor": "0,171160",
+        "data_com": "11/12/2026",
+        "data_ex": "14/12/2026",
+        "pagamento": "23/12/2026"
       }
     ],
     "C1PB34": [
@@ -700,6 +727,13 @@
         "data_com": "04/02/2026",
         "data_ex": "05/02/2026",
         "pagamento": "31/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,097388",
+        "data_com": "04/02/2026",
+        "data_ex": "05/02/2026",
+        "pagamento": "14/12/2026"
       },
       {
         "tipo": "Dividendo",
