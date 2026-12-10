@@ -1,9 +1,9 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-10T10:05:25.251877563Z",
-  "atualizado_em": "2026-12-10T10:05:25.251877563Z",
+  "ultima_execucao": "2026-12-10T17:19:47.569668912Z",
+  "atualizado_em": "2026-12-10T17:19:47.569668912Z",
   "total_ativos": 149,
-  "total_proventos": 227,
+  "total_proventos": 231,
   "novos_registros": 4,
   "registros_atualizados": 0,
   "erro": null,
@@ -417,6 +417,34 @@
         "data_com": "30/12/2025",
         "data_ex": "02/01/2026",
         "pagamento": "31/12/2026"
+      },
+      {
+        "tipo": "JCP",
+        "valor": "0,497064",
+        "data_com": "23/09/2026",
+        "data_ex": "24/09/2026",
+        "pagamento": "22/12/2026"
+      },
+      {
+        "tipo": "JCP",
+        "valor": "0,496476",
+        "data_com": "24/06/2026",
+        "data_ex": "25/06/2026",
+        "pagamento": "22/12/2026"
+      },
+      {
+        "tipo": "JCP",
+        "valor": "0,499738",
+        "data_com": "10/03/2026",
+        "data_ex": "11/03/2026",
+        "pagamento": "22/12/2026"
+      },
+      {
+        "tipo": "JCP",
+        "valor": "0,449065",
+        "data_com": "30/12/2025",
+        "data_ex": "02/01/2026",
+        "pagamento": "22/12/2026"
       }
     ],
     "CEEB5": [
