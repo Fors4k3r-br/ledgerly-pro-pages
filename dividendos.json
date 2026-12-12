@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-11T10:05:27.710903979Z",
-  "atualizado_em": "2026-12-11T10:05:27.710903979Z",
-  "total_ativos": 149,
-  "total_proventos": 245,
-  "novos_registros": 14,
+  "ultima_execucao": "2026-12-12T10:05:26.482071355Z",
+  "atualizado_em": "2026-12-12T10:05:26.482071355Z",
+  "total_ativos": 151,
+  "total_proventos": 248,
+  "novos_registros": 3,
   "registros_atualizados": 0,
   "erro": null,
   "acoes": {
@@ -540,6 +540,22 @@
         "data_com": "16/12/2025",
         "data_ex": "17/12/2025",
         "pagamento": "15/12/2026"
+      }
+    ],
+    "CGAS5": [
+      {
+        "tipo": "JCP",
+        "valor": "1,889780",
+        "data_com": "15/12/2026",
+        "data_ex": "16/12/2026",
+        "pagamento": "28/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,934363",
+        "data_com": "15/12/2026",
+        "data_ex": "16/12/2026",
+        "pagamento": "28/12/2026"
       }
     ],
     "CLSC3": [
@@ -1965,6 +1981,15 @@
         "data_com": "18/11/2026",
         "data_ex": "19/11/2026",
         "pagamento": "30/11/2026"
+      }
+    ],
+    "VULC3": [
+      {
+        "tipo": "JCP",
+        "valor": "0,100000",
+        "data_com": "16/12/2026",
+        "data_ex": "17/12/2026",
+        "pagamento": "29/12/2026"
       }
     ],
     "W1PP34": [
