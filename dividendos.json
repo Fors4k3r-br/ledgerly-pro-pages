@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-12T10:05:26.482071355Z",
-  "atualizado_em": "2026-12-12T10:05:26.482071355Z",
-  "total_ativos": 151,
-  "total_proventos": 248,
-  "novos_registros": 3,
+  "ultima_execucao": "2026-12-13T10:05:26.843509825Z",
+  "atualizado_em": "2026-12-13T10:05:26.843509825Z",
+  "total_ativos": 153,
+  "total_proventos": 261,
+  "novos_registros": 13,
   "registros_atualizados": 0,
   "erro": null,
   "acoes": {
@@ -40,6 +40,34 @@
         "data_com": "22/06/2026",
         "data_ex": "23/06/2026",
         "pagamento": "31/12/2026"
+      },
+      {
+        "tipo": "JCP",
+        "valor": "0,227000",
+        "data_com": "17/12/2026",
+        "data_ex": "18/12/2026",
+        "pagamento": "30/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,188100",
+        "data_com": "17/12/2026",
+        "data_ex": "18/12/2026",
+        "pagamento": "30/12/2026"
+      },
+      {
+        "tipo": "JCP",
+        "valor": "0,071300",
+        "data_com": "21/09/2026",
+        "data_ex": "22/09/2026",
+        "pagamento": "30/12/2026"
+      },
+      {
+        "tipo": "JCP",
+        "valor": "0,044900",
+        "data_com": "22/06/2026",
+        "data_ex": "23/06/2026",
+        "pagamento": "30/12/2026"
       }
     ],
     "ACNB34": [
@@ -280,6 +308,13 @@
       }
     ],
     "BMOB3": [
+      {
+        "tipo": "JCP",
+        "valor": "0,287674",
+        "data_com": "16/12/2026",
+        "data_ex": "17/12/2026",
+        "pagamento": "30/12/2026"
+      },
       {
         "tipo": "JCP",
         "valor": "0,191782",
@@ -542,6 +577,22 @@
         "pagamento": "15/12/2026"
       }
     ],
+    "CGAS3": [
+      {
+        "tipo": "JCP",
+        "valor": "1,717982",
+        "data_com": "15/12/2026",
+        "data_ex": "16/12/2026",
+        "pagamento": "28/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,849421",
+        "data_com": "15/12/2026",
+        "data_ex": "16/12/2026",
+        "pagamento": "28/12/2026"
+      }
+    ],
     "CGAS5": [
       {
         "tipo": "JCP",
@@ -745,6 +796,13 @@
         "data_com": "29/04/2026",
         "data_ex": "30/04/2026",
         "pagamento": "31/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,239189",
+        "data_com": "29/04/2026",
+        "data_ex": "30/04/2026",
+        "pagamento": "21/12/2026"
       }
     ],
     "COCE5": [
@@ -754,6 +812,13 @@
         "data_com": "29/04/2026",
         "data_ex": "30/04/2026",
         "pagamento": "31/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "1,483266",
+        "data_com": "29/04/2026",
+        "data_ex": "30/04/2026",
+        "pagamento": "21/12/2026"
       }
     ],
     "COCE6": [
@@ -763,6 +828,13 @@
         "data_com": "29/04/2026",
         "data_ex": "30/04/2026",
         "pagamento": "31/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "2,472110",
+        "data_com": "29/04/2026",
+        "data_ex": "30/04/2026",
+        "pagamento": "21/12/2026"
       }
     ],
     "CPFE3": [
@@ -1072,6 +1144,13 @@
         "data_com": "30/04/2026",
         "data_ex": "04/05/2026",
         "pagamento": "31/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,240853",
+        "data_com": "30/04/2026",
+        "data_ex": "04/05/2026",
+        "pagamento": "18/12/2026"
       }
     ],
     "GGBR3": [
@@ -1144,6 +1223,13 @@
         "data_com": "24/04/2026",
         "data_ex": "27/04/2026",
         "pagamento": "31/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "5,199506",
+        "data_com": "24/04/2026",
+        "data_ex": "27/04/2026",
+        "pagamento": "28/12/2026"
       }
     ],
     "HYPE3": [
@@ -1913,6 +1999,15 @@
         "data_com": "09/11/2026",
         "data_ex": "10/11/2026",
         "pagamento": "19/11/2026"
+      }
+    ],
+    "TOTS3": [
+      {
+        "tipo": "JCP",
+        "valor": "0,160000",
+        "data_com": "16/12/2026",
+        "data_ex": "17/12/2026",
+        "pagamento": "30/12/2026"
       }
     ],
     "UGPA3": [
