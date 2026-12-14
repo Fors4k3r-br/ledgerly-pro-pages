@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-13T10:05:26.843509825Z",
-  "atualizado_em": "2026-12-13T10:05:26.843509825Z",
+  "ultima_execucao": "2026-12-14T10:05:24.791429243Z",
+  "atualizado_em": "2026-12-14T10:05:24.791429243Z",
   "total_ativos": 153,
-  "total_proventos": 261,
-  "novos_registros": 13,
+  "total_proventos": 263,
+  "novos_registros": 2,
   "registros_atualizados": 0,
   "erro": null,
   "acoes": {
@@ -854,6 +854,13 @@
       },
       {
         "tipo": "Dividendo",
+        "valor": "0,109072",
+        "data_com": "29/04/2026",
+        "data_ex": "30/04/2026",
+        "pagamento": "22/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
         "valor": "0,194401",
         "data_com": "29/04/2026",
         "data_ex": "30/04/2026",
@@ -1135,6 +1142,13 @@
         "data_com": "30/04/2026",
         "data_ex": "04/05/2026",
         "pagamento": "31/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,240853",
+        "data_com": "30/04/2026",
+        "data_ex": "04/05/2026",
+        "pagamento": "18/12/2026"
       }
     ],
     "GEPA4": [
