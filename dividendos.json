@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-15T10:05:26.938465260Z",
-  "atualizado_em": "2026-12-15T10:05:26.938465260Z",
+  "ultima_execucao": "2026-12-16T10:05:23.094663126Z",
+  "atualizado_em": "2026-12-16T10:05:23.094663126Z",
   "total_ativos": 153,
-  "total_proventos": 263,
-  "novos_registros": 0,
+  "total_proventos": 264,
+  "novos_registros": 1,
   "registros_atualizados": 0,
   "erro": null,
   "acoes": {
@@ -1602,6 +1602,13 @@
         "data_com": "29/12/2025",
         "data_ex": "30/12/2025",
         "pagamento": "30/12/2026"
+      },
+      {
+        "tipo": "JCP",
+        "valor": "0,306542",
+        "data_com": "29/12/2025",
+        "data_ex": "30/12/2025",
+        "pagamento": "22/12/2026"
       }
     ],
     "MUTC34": [
