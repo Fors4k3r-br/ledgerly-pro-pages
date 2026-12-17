@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-16T10:05:23.094663126Z",
-  "atualizado_em": "2026-12-16T10:05:23.094663126Z",
-  "total_ativos": 153,
-  "total_proventos": 264,
-  "novos_registros": 1,
+  "ultima_execucao": "2026-12-17T10:05:25.082671238Z",
+  "atualizado_em": "2026-12-17T10:05:25.082671238Z",
+  "total_ativos": 154,
+  "total_proventos": 267,
+  "novos_registros": 3,
   "registros_atualizados": 0,
   "erro": null,
   "acoes": {
@@ -1679,6 +1679,13 @@
         "data_com": "17/11/2026",
         "data_ex": "18/11/2026",
         "pagamento": "31/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,695833",
+        "data_com": "17/11/2026",
+        "data_ex": "18/11/2026",
+        "pagamento": "28/12/2026"
       }
     ],
     "PETR3": [
@@ -1810,6 +1817,13 @@
       }
     ],
     "RDOR3": [
+      {
+        "tipo": "JCP",
+        "valor": "0,184572",
+        "data_com": "17/12/2026",
+        "data_ex": "18/12/2026",
+        "pagamento": "30/12/2026"
+      },
       {
         "tipo": "Dividendo",
         "valor": "0,951717",
@@ -2151,6 +2165,15 @@
         "data_com": "29/09/2026",
         "data_ex": "30/09/2026",
         "pagamento": "11/11/2026"
+      }
+    ],
+    "YDUQ3": [
+      {
+        "tipo": "Dividendo",
+        "valor": "0,746115",
+        "data_com": "17/12/2026",
+        "data_ex": "18/12/2026",
+        "pagamento": "30/12/2026"
       }
     ],
     "Z1BH34": [
