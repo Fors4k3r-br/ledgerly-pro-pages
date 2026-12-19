@@ -1,9 +1,9 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-18T10:05:46.078450112Z",
-  "atualizado_em": "2026-12-18T10:05:46.078450112Z",
+  "ultima_execucao": "2026-12-19T10:05:27.648628853Z",
+  "atualizado_em": "2026-12-19T10:05:27.648628853Z",
   "total_ativos": 155,
-  "total_proventos": 268,
+  "total_proventos": 269,
   "novos_registros": 1,
   "registros_atualizados": 0,
   "erro": null,
@@ -164,6 +164,13 @@
         "data_com": "08/01/2026",
         "data_ex": "09/01/2026",
         "pagamento": "30/12/2026"
+      },
+      {
+        "tipo": "Dividendo",
+        "valor": "0,183628",
+        "data_com": "08/01/2026",
+        "data_ex": "09/01/2026",
+        "pagamento": "28/12/2026"
       }
     ],
     "ATTB34": [
