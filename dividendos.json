@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-24T10:05:31.461015705Z",
-  "atualizado_em": "2026-12-24T10:05:31.461015705Z",
+  "ultima_execucao": "2026-12-25T10:05:33.320025513Z",
+  "atualizado_em": "2026-12-25T10:05:33.320025513Z",
   "total_ativos": 157,
-  "total_proventos": 273,
-  "novos_registros": 0,
+  "total_proventos": 275,
+  "novos_registros": 2,
   "registros_atualizados": 0,
   "erro": null,
   "acoes": {
@@ -251,6 +251,13 @@
       }
     ],
     "BEES3": [
+      {
+        "tipo": "JCP",
+        "valor": "0,076536",
+        "data_com": "03/12/2026",
+        "data_ex": "04/12/2026",
+        "pagamento": "21/12/2026"
+      },
       {
         "tipo": "JCP",
         "valor": "0,076536",
@@ -2180,6 +2187,13 @@
       }
     ],
     "WIZC3": [
+      {
+        "tipo": "JCP",
+        "valor": "1,054922",
+        "data_com": "22/12/2026",
+        "data_ex": "23/12/2026",
+        "pagamento": "30/12/2026"
+      },
       {
         "tipo": "Dividendo",
         "valor": "0,312637",
