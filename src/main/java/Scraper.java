@@ -277,7 +277,7 @@ public class Scraper {
                 lista(p, "coluna.registro", "registro"),
                 lista(p, "coluna.ex", "ex"),
                 lista(p, "coluna.pagamento", "pagamento"),
-                regex(p, "regex_ticker", "^[A-Z0-9]{4}\\d{1,2}$"),
+                regex(p, "regex_ticker", "^[A-Z0-9]{4}\\d{1,2}[A-Z]?$"),
                 regex(p, "regex_valor", "^\\d{1,3}(\\.\\d{3})*,\\d+$"),
                 formato);
     }
@@ -413,6 +413,7 @@ public class Scraper {
             for (String urlMes : urlsFuturas) {
                 try {
                     if (cfg.atrasoEntreMesesMs() > 0) {
+                        System.out.println("Aguardando " + cfg.atrasoEntreMesesMs() + " ms antes de buscar " + urlMes + "...");
                         Thread.sleep(cfg.atrasoEntreMesesMs());
                     }
                     System.out.println("Buscando mês futuro: " + urlMes);
