@@ -47,6 +47,7 @@ public class Scraper {
             String url,
             Path arquivoJson,
             Path arquivoTmp,
+            int mesesFuturos,
             String userAgent,
             int timeoutMs,
             int tentativas,
@@ -70,6 +71,10 @@ public class Scraper {
     // (comparados em minúsculas e sem acento; \u2013 = "–", \u2014 = "—")
     private static final Set<String> PAGAMENTO_INDEFINIDO =
             Set.of("", "-", "\u2013", "\u2014", "n/d", "nd", "a definir");
+
+    // Padrão do texto das abas mensais no site (ex.: "Jan/2027", "Fev/2027")
+    private static final Pattern PADRAO_ABA_MES =
+            Pattern.compile("^(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)/\\d{4}$");
 
     public static void main(String[] args) throws Exception {
         Path arquivoConfig = Path.of(args.length > 0 ? args[0] : "config.properties");
@@ -201,9 +206,11 @@ public class Scraper {
         Path saida = Path.of(texto(p, "arquivo_saida", "dividendos.json"));
         Path tmp = saida.resolveSibling(saida.getFileName() + ".tmp");
 
+        int mesesFuturos = inteiro(p, "meses_futuros", 2);
         int tentativas = inteiro(p, "tentativas", 3);
         int timeout = inteiro(p, "timeout_ms", 15000);
         double maxRejeitadas = decimal(p, "max_percentual_rejeitadas", 0.20);
+        if (mesesFuturos < 0) throw new IllegalArgumentException("meses_futuros deve ser >= 0");
         if (tentativas < 1) throw new IllegalArgumentException("tentativas deve ser >= 1");
         if (timeout < 0) throw new IllegalArgumentException("timeout_ms deve ser >= 0");
         if (maxRejeitadas < 0 || maxRejeitadas > 1) {
@@ -222,6 +229,7 @@ public class Scraper {
                 texto(p, "url", "https://www.dadosdemercado.com.br/agenda-de-dividendos"),
                 saida,
                 tmp,
+                mesesFuturos,
                 texto(p, "user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"),
                 timeout,
                 tentativas,
@@ -339,12 +347,50 @@ public class Scraper {
     }
 
     private static Coleta coletar(Config cfg) throws Exception {
-        Document doc = Jsoup.connect(cfg.url())
+        Document docInicial = Jsoup.connect(cfg.url())
                 .userAgent(cfg.userAgent())
                 .timeout(cfg.timeoutMs())
                 .maxBodySize(0) // sem truncar o HTML em 2 MB
                 .get();
 
+        Map<String, List<Provento>> todasAcoes = new LinkedHashMap<>();
+        int totalLidas = 0;
+        int totalRejeitadas = 0;
+
+        // 1. Coleta o mês atual (página já baixada)
+        Coleta cAtual = extrairDaPagina(cfg, docInicial);
+        mesclarColeta(todasAcoes, cAtual.acoes());
+        totalLidas += cAtual.linhasLidas();
+        totalRejeitadas += cAtual.rejeitadas();
+
+        // 2. Descobre os links dos próximos meses e coleta cada um
+        if (cfg.mesesFuturos() > 0) {
+            List<String> urlsFuturas = extrairLinksProximosMeses(docInicial, cfg.url(), cfg.mesesFuturos());
+            for (String urlMes : urlsFuturas) {
+                try {
+                    Thread.sleep(1000L); // pausa leve entre abas
+                    System.out.println("Buscando mês futuro: " + urlMes);
+                    Document docMes = Jsoup.connect(urlMes)
+                            .userAgent(cfg.userAgent())
+                            .timeout(cfg.timeoutMs())
+                            .maxBodySize(0)
+                            .get();
+
+                    Coleta cMes = extrairDaPagina(cfg, docMes);
+                    mesclarColeta(todasAcoes, cMes.acoes());
+                    totalLidas += cMes.linhasLidas();
+                    totalRejeitadas += cMes.rejeitadas();
+                } catch (Exception e) {
+                    // Meses futuros podem não existir (404) ou ainda estar vazios; ignora e segue
+                    System.err.println("Aviso ao buscar " + urlMes + " (ignorado): " + e.getMessage());
+                }
+            }
+        }
+
+        return new Coleta(todasAcoes, totalLidas, totalRejeitadas);
+    }
+
+    private static Coleta extrairDaPagina(Config cfg, Document doc) {
         List<String> cabecalhosVistos = new ArrayList<>();
 
         for (Element tabela : doc.select("table")) {
@@ -370,6 +416,32 @@ public class Scraper {
 
         throw new RuntimeException("Nenhuma tabela com as colunas esperadas. Cabeçalhos encontrados: "
                 + cabecalhosVistos);
+    }
+
+    private static List<String> extrairLinksProximosMeses(Document doc, String urlBase, int limite) {
+        String baseLimpa = urlBase.replaceAll("/+$", "");
+        List<String> links = new ArrayList<>();
+        Set<String> vistos = new LinkedHashSet<>();
+        vistos.add(baseLimpa);
+
+        for (Element a : doc.select("a[href]")) {
+            String texto = normalizar(limpar(a.text()));
+            if (!PADRAO_ABA_MES.matcher(texto).matches()) continue;
+
+            String href = a.absUrl("href").replaceAll("/+$", "");
+            if (href.isEmpty() || vistos.contains(href)) continue;
+
+            vistos.add(href);
+            links.add(href);
+            if (links.size() >= limite) break;
+        }
+        return links;
+    }
+
+    private static void mesclarColeta(Map<String, List<Provento>> destino, Map<String, List<Provento>> origem) {
+        for (Map.Entry<String, List<Provento>> e : origem.entrySet()) {
+            destino.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).addAll(e.getValue());
+        }
     }
 
     private static Coleta lerLinhas(Config cfg, Elements linhas, int iCodigo, int iTipo, int iValor,
