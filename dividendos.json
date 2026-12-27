@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-27T19:14:00.909409134Z",
-  "atualizado_em": "2026-12-27T19:14:00.909409134Z",
-  "total_ativos": 183,
-  "total_proventos": 337,
-  "novos_registros": 0,
+  "ultima_execucao": "2026-12-27T19:27:18.849080528Z",
+  "atualizado_em": "2026-12-27T19:27:18.849080528Z",
+  "total_ativos": 186,
+  "total_proventos": 340,
+  "novos_registros": 3,
   "registros_atualizados": 2,
   "erro": null,
   "acoes": {
@@ -1910,6 +1910,33 @@
         "data_com": "21/12/2026",
         "data_ex": "22/12/2026",
         "pagamento": "26/01/2027"
+      }
+    ],
+    "MRSA3B": [
+      {
+        "tipo": "Dividendo",
+        "valor": "1,046094",
+        "data_com": "30/04/2026",
+        "data_ex": "04/05/2026",
+        "pagamento": "16/12/2026"
+      }
+    ],
+    "MRSA5B": [
+      {
+        "tipo": "Dividendo",
+        "valor": "1,150703",
+        "data_com": "30/04/2026",
+        "data_ex": "04/05/2026",
+        "pagamento": "16/12/2026"
+      }
+    ],
+    "MRSA6B": [
+      {
+        "tipo": "Dividendo",
+        "valor": "1,150703",
+        "data_com": "30/04/2026",
+        "data_ex": "04/05/2026",
+        "pagamento": "16/12/2026"
       }
     ],
     "MSCD34": [
