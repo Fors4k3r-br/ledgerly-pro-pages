@@ -54,6 +54,7 @@ public class Scraper {
             String userAgent,
             int timeoutMs,
             int tentativas,
+            long atrasoEntreMesesMs,
             double maxPercentualRejeitadas,
             boolean falharNoErro,
             List<String> colCodigo,
@@ -239,11 +240,13 @@ public class Scraper {
         int mesesFuturos = inteiro(p, "meses_futuros", 2);
         int tentativas = inteiro(p, "tentativas", 3);
         int timeout = inteiro(p, "timeout_ms", 15000);
+        long atrasoEntreMesesMs = longo(p, "atraso_entre_meses_ms", 1000L);
         double maxRejeitadas = decimal(p, "max_percentual_rejeitadas", 0.20);
         if (mesesPassados < 0) throw new IllegalArgumentException("meses_passados deve ser >= 0");
         if (mesesFuturos < 0) throw new IllegalArgumentException("meses_futuros deve ser >= 0");
         if (tentativas < 1) throw new IllegalArgumentException("tentativas deve ser >= 1");
         if (timeout < 0) throw new IllegalArgumentException("timeout_ms deve ser >= 0");
+        if (atrasoEntreMesesMs < 0) throw new IllegalArgumentException("atraso_entre_meses_ms deve ser >= 0");
         if (maxRejeitadas < 0 || maxRejeitadas > 1) {
             throw new IllegalArgumentException("max_percentual_rejeitadas deve estar entre 0 e 1");
         }
@@ -265,6 +268,7 @@ public class Scraper {
                 texto(p, "user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"),
                 timeout,
                 tentativas,
+                atrasoEntreMesesMs,
                 maxRejeitadas,
                 booleano(p, "falhar_no_erro", true),
                 lista(p, "coluna.codigo", "codigo"),
@@ -286,6 +290,14 @@ public class Scraper {
     private static int inteiro(Properties p, String chave, int padrao) {
         try {
             return Integer.parseInt(texto(p, chave, String.valueOf(padrao)));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(chave + " deve ser um número inteiro");
+        }
+    }
+
+    private static long longo(Properties p, String chave, long padrao) {
+        try {
+            return Long.parseLong(texto(p, chave, String.valueOf(padrao)));
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(chave + " deve ser um número inteiro");
         }
@@ -400,7 +412,9 @@ public class Scraper {
             List<String> urlsFuturas = extrairLinksProximosMeses(docInicial, cfg.url(), cfg.mesesFuturos());
             for (String urlMes : urlsFuturas) {
                 try {
-                    Thread.sleep(1000L); // pausa leve entre abas
+                    if (cfg.atrasoEntreMesesMs() > 0) {
+                        Thread.sleep(cfg.atrasoEntreMesesMs());
+                    }
                     System.out.println("Buscando mês futuro: " + urlMes);
                     Document docMes = Jsoup.connect(urlMes)
                             .userAgent(cfg.userAgent())
