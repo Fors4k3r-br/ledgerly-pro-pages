@@ -1,10 +1,10 @@
 {
   "status": "ok",
-  "ultima_execucao": "2026-12-27T18:47:17.923949953Z",
-  "atualizado_em": "2026-12-27T18:47:17.923949953Z",
+  "ultima_execucao": "2026-12-27T19:08:26.900448823Z",
+  "atualizado_em": "2026-12-27T19:08:26.900448823Z",
   "total_ativos": 183,
   "total_proventos": 337,
-  "novos_registros": 62,
+  "novos_registros": 0,
   "registros_atualizados": 1,
   "erro": null,
   "acoes": {
@@ -253,7 +253,7 @@
     "B3SA3": [
       {
         "tipo": "JCP",
-        "valor": "0,085664",
+        "valor": "0,100781",
         "data_com": "30/12/2026",
         "data_ex": "04/01/2027",
         "pagamento": "13/01/2027"
