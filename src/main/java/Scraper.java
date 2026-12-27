@@ -20,6 +20,8 @@ import java.nio.file.StandardCopyOption;
 import java.text.Normalizer;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
@@ -47,6 +49,7 @@ public class Scraper {
             String url,
             Path arquivoJson,
             Path arquivoTmp,
+            int mesesPassados,
             int mesesFuturos,
             String userAgent,
             int timeoutMs,
@@ -76,6 +79,8 @@ public class Scraper {
     private static final Pattern PADRAO_ABA_MES =
             Pattern.compile("^(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)/\\d{4}$");
 
+    private static final ZoneId FUSO_BR = ZoneId.of("America/Sao_Paulo");
+
     public static void main(String[] args) throws Exception {
         Path arquivoConfig = Path.of(args.length > 0 ? args[0] : "config.properties");
         Config cfg = carregarConfig(arquivoConfig);
@@ -93,6 +98,7 @@ public class Scraper {
         String erro = null;
         int novos = 0;
         int atualizados = 0;
+        int removidosHistorico = 0;
 
         try {
             Coleta coleta = coletarComTentativas(cfg);
@@ -124,9 +130,20 @@ public class Scraper {
                 }
             }
 
+            // Aplica o corte de histórico (meses_passados) e ordena
+            YearMonth mesCorte = YearMonth.now(FUSO_BR).minusMonths(cfg.mesesPassados());
             acoes = new TreeMap<>();
             for (Map.Entry<String, Map<String, Provento>> e : merge.entrySet()) {
-                List<Provento> lista = new ArrayList<>(e.getValue().values());
+                List<Provento> lista = new ArrayList<>();
+                for (Provento p : e.getValue().values()) {
+                    if (dentroDaJanela(p, mesCorte, cfg.formatoData())) {
+                        lista.add(p);
+                    } else {
+                        removidosHistorico++;
+                    }
+                }
+                if (lista.isEmpty()) continue;
+
                 lista.sort(Comparator.comparing(
                         (Provento p) -> dataOuMinima(p.pagamento(), cfg.formatoData()))
                         .thenComparing(p -> dataOuMinima(p.data_com(), cfg.formatoData()))
@@ -137,8 +154,9 @@ public class Scraper {
 
             status = "ok";
             atualizadoEm = agora;
-            System.out.printf("Coleta ok: %d linhas lidas, %d rejeitadas, %d novos, %d atualizados.%n",
-                    coleta.linhasLidas(), coleta.rejeitadas(), novos, atualizados);
+            System.out.printf(
+                    "Coleta ok: %d linhas lidas, %d rejeitadas, %d novos, %d atualizados, %d removidos (corte %s).%n",
+                    coleta.linhasLidas(), coleta.rejeitadas(), novos, atualizados, removidosHistorico, mesCorte);
         } catch (Exception e) {
             System.err.println("Erro na coleta: " + e.getMessage());
             acoes = cache.acoes();
@@ -178,6 +196,17 @@ public class Scraper {
         }
     }
 
+    // Mantém proventos com pagamento indefinido ou com mês de pagamento >= mesCorte
+    private static boolean dentroDaJanela(Provento p, YearMonth mesCorte, DateTimeFormatter formato) {
+        if (pagamentoIndefinido(p.pagamento())) return true;
+        try {
+            YearMonth mesPagamento = YearMonth.from(LocalDate.parse(p.pagamento().trim(), formato));
+            return !mesPagamento.isBefore(mesCorte);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     // Um provento é identificado por tipo + data de registro + data de pagamento.
     private static String chave(Provento p) {
         return nz(p.tipo()) + "|" + nz(p.data_com()) + "|" + nz(p.pagamento());
@@ -206,10 +235,12 @@ public class Scraper {
         Path saida = Path.of(texto(p, "arquivo_saida", "dividendos.json"));
         Path tmp = saida.resolveSibling(saida.getFileName() + ".tmp");
 
+        int mesesPassados = inteiro(p, "meses_passados", 1);
         int mesesFuturos = inteiro(p, "meses_futuros", 2);
         int tentativas = inteiro(p, "tentativas", 3);
         int timeout = inteiro(p, "timeout_ms", 15000);
         double maxRejeitadas = decimal(p, "max_percentual_rejeitadas", 0.20);
+        if (mesesPassados < 0) throw new IllegalArgumentException("meses_passados deve ser >= 0");
         if (mesesFuturos < 0) throw new IllegalArgumentException("meses_futuros deve ser >= 0");
         if (tentativas < 1) throw new IllegalArgumentException("tentativas deve ser >= 1");
         if (timeout < 0) throw new IllegalArgumentException("timeout_ms deve ser >= 0");
@@ -229,6 +260,7 @@ public class Scraper {
                 texto(p, "url", "https://www.dadosdemercado.com.br/agenda-de-dividendos"),
                 saida,
                 tmp,
+                mesesPassados,
                 mesesFuturos,
                 texto(p, "user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"),
                 timeout,
