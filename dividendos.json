@@ -1,11 +1,11 @@
 {
   "status": "ok",
-  "ultima_execucao": "2027-01-01T10:05:38.913416631Z",
-  "atualizado_em": "2027-01-01T10:05:38.913416631Z",
+  "ultima_execucao": "2027-01-02T10:05:23.685646365Z",
+  "atualizado_em": "2027-01-02T10:05:23.685646365Z",
   "total_ativos": 137,
   "total_proventos": 282,
-  "novos_registros": 34,
-  "registros_atualizados": 1,
+  "novos_registros": 0,
+  "registros_atualizados": 2,
   "erro": null,
   "acoes": {
     "ABCB4": [
